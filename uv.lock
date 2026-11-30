@@ -16,6 +16,7 @@ members = [
     "ess-messages",
     "ess-outlook",
     "ess-postgres-provision",
+    "ess-service-now",
     "ess-service-now-incident",
     "ess-webex",
     "essentials",
@@ -771,12 +772,36 @@ dev = [
 ]
 
 [[package]]
+name = "ess-service-now"
+version = "0.1.0"
+source = { editable = "packages/python/ess-service-now" }
+dependencies = [
+    { name = "ess-browser" },
+    { name = "playwright" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ess-browser", editable = "packages/python/ess-browser" },
+    { name = "playwright", specifier = ">=1.40.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
+
+[[package]]
 name = "ess-service-now-incident"
 version = "0.1.0"
 source = { editable = "packages/python/ess-service-now-incident" }
 dependencies = [
     { name = "click" },
     { name = "ess-browser" },
+    { name = "ess-service-now" },
 ]
 
 [package.dev-dependencies]
@@ -788,6 +813,7 @@ dev = [
 requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "ess-browser", editable = "packages/python/ess-browser" },
+    { name = "ess-service-now", editable = "packages/python/ess-service-now" },
 ]
 
 [package.metadata.requires-dev]
