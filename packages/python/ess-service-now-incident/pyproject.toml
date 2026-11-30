@@ -7,11 +7,13 @@ license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "ess-browser",
+    "ess-service-now",
     "click>=8.1",
 ]
 
 [tool.uv.sources]
 ess-browser = { workspace = true }
+ess-service-now = { workspace = true }
 
 [project.scripts]
 ess-service-now-incident = "ess_service_now_incident.__main__:main"

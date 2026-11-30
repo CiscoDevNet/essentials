@@ -1,27 +1,30 @@
-"""Domain exceptions for the ess-service-now-incident library."""
+"""Domain exceptions for the ess-service-now-incident library.
 
-from __future__ import annotations
+Sign-in and Table API errors come from the shared ``ess-service-now``
+session, so these names are its exception classes: catching
+``ess_service_now_incident.AuthenticationError`` and
+``ess_service_now.AuthenticationError`` is the same thing.
+"""
+
+from ess_service_now import (
+    APIError,
+    AuthenticationError,
+    InputParseError,
+    RecordNotFoundError,
+    ServiceNowError,
+)
+
+ServiceNowIncidentError = ServiceNowError
 
 
-class ServiceNowIncidentError(Exception):
-    """Base exception for all ess-service-now-incident errors."""
-
-
-class IncidentNotFoundError(ServiceNowIncidentError):
+class IncidentNotFoundError(RecordNotFoundError):
     """The requested incident does not exist."""
 
 
-class AuthenticationError(ServiceNowIncidentError):
-    """SSO authentication failed or the session is expired."""
-
-
-class APIError(ServiceNowIncidentError):
-    """The ServiceNow Table API returned an error."""
-
-    def __init__(self, status: int, message: str) -> None:
-        self.status = status
-        super().__init__(f"ServiceNow API error (HTTP {status}): {message}")
-
-
-class InputParseError(ServiceNowIncidentError):
-    """The input cannot be parsed as an incident number or URL."""
+__all__ = [
+    "APIError",
+    "AuthenticationError",
+    "IncidentNotFoundError",
+    "InputParseError",
+    "ServiceNowIncidentError",
+]

@@ -1,17 +1,14 @@
-"""Unit tests for get_incident with mocked BrowserSession."""
+"""Unit tests for get_incident with a mocked ServiceNowSession."""
 
-from __future__ import annotations
-
-import json
 from unittest.mock import MagicMock, patch
 
 import pytest
-from ess_service_now_incident.client import get_incident
+from ess_service_now import RecordNotFoundError
+from ess_service_now_incident.client import DEFAULT_PROFILE_DIR, get_incident
 from ess_service_now_incident.exceptions import (
-    APIError,
-    AuthenticationError,
     IncidentNotFoundError,
     InputParseError,
+    ServiceNowIncidentError,
 )
 
 _INSTANCE = "example.service-now.com"
@@ -21,62 +18,61 @@ _INCIDENT = {
     "short_description": "Example short description",
     "description": "Full description here.",
 }
+_FIELDS = ("description", "short_description", "number", "sys_id")
+_PATCH_TARGET = "ess_service_now_incident.client.ServiceNowSession"
 
 
-def _make_session(
-    *,
-    evaluate_return: dict | None = None,
-    is_auth_redirect: bool = False,
-    wait_for_login_error: Exception | None = None,
-) -> MagicMock:
-    page = MagicMock()
-    page.url = f"https://{_INSTANCE}/"
-
-    if evaluate_return is None:
-        evaluate_return = {
-            "status": 200,
-            "ok": True,
-            "body": json.dumps({"result": _INCIDENT}),
-        }
-    page.evaluate.return_value = evaluate_return
-
+def _session() -> MagicMock:
     session = MagicMock()
-    session.new_page.return_value = page
-    session.is_auth_redirect.return_value = is_auth_redirect
-    session.__enter__ = MagicMock(return_value=session)
-    session.__exit__ = MagicMock(return_value=False)
-
-    if wait_for_login_error:
-        session.wait_for_login.side_effect = wait_for_login_error
-
+    session.__enter__.return_value = session
+    session.table_get.return_value = _INCIDENT
+    session.table_query.return_value = [_INCIDENT]
     return session
 
 
-_PATCH_TARGET = "ess_service_now_incident.client.BrowserSession"
-
-
 class TestGetIncidentSuccess:
-    def test_returns_single_result(self):
-        session = _make_session()
+    def test_number_queries_the_incident_table(self):
+        session = _session()
         with patch(_PATCH_TARGET, return_value=session):
             result = get_incident("INC0000001", instance=_INSTANCE)
         assert result == _INCIDENT
-
-    def test_returns_first_from_list_result(self):
-        body = json.dumps({"result": [_INCIDENT]})
-        session = _make_session(
-            evaluate_return={"status": 200, "ok": True, "body": body},
+        session.table_query.assert_called_once_with(
+            "incident",
+            "number=INC0000001",
+            fields=_FIELDS,
+            limit=1,
+            display_value="false",
         )
-        with patch(_PATCH_TARGET, return_value=session):
-            result = get_incident("INC0000001", instance=_INSTANCE)
-        assert result == _INCIDENT
 
-    def test_url_argument_supplies_instance(self):
-        session = _make_session()
-        url = f"https://{_INSTANCE}/now/sow/record/incident/{_INCIDENT['sys_id']}"
-        with patch(_PATCH_TARGET, return_value=session):
-            result = get_incident(url)
+    def test_url_reads_by_sys_id_on_the_url_host(self):
+        session = _session()
+        sys_id = _INCIDENT["sys_id"]
+        url = f"https://acme.service-now.com/now/sow/record/incident/{sys_id}"
+        with patch(_PATCH_TARGET, return_value=session) as session_cls:
+            result = get_incident(url, instance=_INSTANCE)
         assert result == _INCIDENT
+        assert session_cls.call_args.args == ("acme.service-now.com",)
+        session.table_get.assert_called_once_with(
+            "incident", _INCIDENT["sys_id"], fields=_FIELDS, display_value="false"
+        )
+
+    def test_session_options_are_passed_through(self):
+        with patch(_PATCH_TARGET, return_value=_session()) as session_cls:
+            get_incident(
+                "INC0000001",
+                instance=_INSTANCE,
+                headed=True,
+                extra_auth_domains=("login.corp.example.net",),
+            )
+        kwargs = session_cls.call_args.kwargs
+        assert kwargs["headed"] is True
+        assert kwargs["profile_dir"] == DEFAULT_PROFILE_DIR
+        assert kwargs["extra_auth_domains"] == ("login.corp.example.net",)
+
+    def test_profile_dir_override(self, tmp_path):
+        with patch(_PATCH_TARGET, return_value=_session()) as session_cls:
+            get_incident("INC0000001", instance=_INSTANCE, profile_dir=tmp_path)
+        assert session_cls.call_args.kwargs["profile_dir"] == tmp_path
 
 
 class TestGetIncidentInstanceValidation:
@@ -88,121 +84,26 @@ class TestGetIncidentInstanceValidation:
         with pytest.raises(InputParseError, match="No ServiceNow instance"):
             get_incident("INC0000001")
 
-    def test_accepts_valid_instance(self):
-        session = _make_session()
-        with patch(_PATCH_TARGET, return_value=session):
-            result = get_incident(
-                "INC0000001",
-                instance="acme.service-now.com",
-            )
-        assert result == _INCIDENT
 
-
-class TestGetIncidentAuthErrors:
-    def test_http_401_raises_authentication_error(self):
-        session = _make_session(
-            evaluate_return={
-                "status": 401,
-                "ok": False,
-                "body": "Unauthorized",
-            },
-        )
-        with (
-            patch(_PATCH_TARGET, return_value=session),
-            pytest.raises(AuthenticationError, match="HTTP 401"),
-        ):
-            get_incident("INC0000001", instance=_INSTANCE)
-
-    def test_http_403_raises_authentication_error(self):
-        session = _make_session(
-            evaluate_return={
-                "status": 403,
-                "ok": False,
-                "body": "Forbidden",
-            },
-        )
-        with (
-            patch(_PATCH_TARGET, return_value=session),
-            pytest.raises(AuthenticationError, match="HTTP 403"),
-        ):
-            get_incident("INC0000001", instance=_INSTANCE)
-
-    def test_sso_timeout_raises_authentication_error(self):
-        session = _make_session(
-            is_auth_redirect=True,
-            wait_for_login_error=TimeoutError("SSO timed out"),
-        )
-        with (
-            patch(_PATCH_TARGET, return_value=session),
-            pytest.raises(AuthenticationError, match="timed out"),
-        ):
-            get_incident("INC0000001", instance=_INSTANCE)
-
-    def test_extra_auth_domains_reach_the_redirect_check(self):
-        session = _make_session()
-        with patch(_PATCH_TARGET, return_value=session):
-            get_incident(
-                "INC0000001",
-                instance=_INSTANCE,
-                extra_auth_domains=("login.corp.example.net",),
-            )
-        kwargs = session.is_auth_redirect.call_args.kwargs
-        assert kwargs["extra_auth_domains"] == ("login.corp.example.net",)
-
-
-class TestGetIncidentApiErrors:
-    def test_non_ok_http_raises_api_error(self):
-        session = _make_session(
-            evaluate_return={
-                "status": 500,
-                "ok": False,
-                "body": "Internal Server Error",
-            },
-        )
-        with (
-            patch(_PATCH_TARGET, return_value=session),
-            pytest.raises(APIError, match="HTTP 500"),
-        ):
-            get_incident("INC0000001", instance=_INSTANCE)
-
-    def test_invalid_json_raises_api_error(self):
-        session = _make_session(
-            evaluate_return={
-                "status": 200,
-                "ok": True,
-                "body": "<html>Auth page</html>",
-            },
-        )
-        with (
-            patch(_PATCH_TARGET, return_value=session),
-            pytest.raises(APIError, match="Expected JSON"),
-        ):
-            get_incident("INC0000001", instance=_INSTANCE)
-
-    def test_unexpected_response_shape_raises_api_error(self):
-        session = _make_session(
-            evaluate_return={
-                "status": 200,
-                "ok": True,
-                "body": json.dumps({"error": "something"}),
-            },
-        )
-        with (
-            patch(_PATCH_TARGET, return_value=session),
-            pytest.raises(APIError, match="Unexpected API response"),
-        ):
-            get_incident("INC0000001", instance=_INSTANCE)
-
-    def test_empty_list_raises_not_found(self):
-        session = _make_session(
-            evaluate_return={
-                "status": 200,
-                "ok": True,
-                "body": json.dumps({"result": []}),
-            },
-        )
+class TestGetIncidentNotFound:
+    def test_empty_number_query_raises_not_found(self):
+        session = _session()
+        session.table_query.return_value = []
         with (
             patch(_PATCH_TARGET, return_value=session),
             pytest.raises(IncidentNotFoundError, match="No incident found"),
         ):
             get_incident("INC0000001", instance=_INSTANCE)
+
+    def test_missing_sys_id_raises_not_found(self):
+        session = _session()
+        session.table_get.side_effect = RecordNotFoundError("Not found")
+        url = f"https://{_INSTANCE}/incident.do?sys_id={_INCIDENT['sys_id']}"
+        with (
+            patch(_PATCH_TARGET, return_value=session),
+            pytest.raises(IncidentNotFoundError, match="No incident found"),
+        ):
+            get_incident(url)
+
+    def test_not_found_is_an_incident_error(self):
+        assert issubclass(IncidentNotFoundError, ServiceNowIncidentError)

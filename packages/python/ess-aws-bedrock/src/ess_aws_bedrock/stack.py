@@ -56,16 +56,7 @@ def deploy_stack(
     """
     cfg = load_config(tag_prefix=tag_prefix)
 
-    iam = create_iam(
-        user_name=cfg.user_name,
-        policy_name=cfg.policy_name,
-        model_patterns=cfg.model_patterns,
-        tags=cfg.tags,
-        extra_statements=extra_statements,
-        create_access_key=cfg.create_access_key,
-        create_bedrock_api_key=cfg.create_bedrock_api_key,
-        bedrock_api_key_age_days=cfg.bedrock_api_key_age_days,
-    )
+    iam = create_iam(cfg, extra_statements)
 
     _export_outputs(iam, cfg)
 

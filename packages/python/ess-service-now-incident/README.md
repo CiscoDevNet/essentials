@@ -3,11 +3,15 @@
 Fetch incident records from a [ServiceNow](https://www.servicenow.com/)
 instance via an authenticated browser session.
 
-The library wraps the ServiceNow Table API and runs the call from
-inside a persistent Chrome profile (managed by `ess-browser`) so that
-SSO cookies survive between runs. No API tokens or basic-auth
-credentials are required -- the user authenticates once in the browser,
-and subsequent runs reuse the same session.
+The library is a thin incident layer over
+[`ess-service-now`](../ess-service-now/), whose `ServiceNowSession`
+signs in through a persistent Chrome profile (managed by `ess-browser`)
+and calls the Table API from inside the page, so SSO cookies survive
+between runs. No API tokens or basic-auth credentials are required --
+the user authenticates once in the browser, and subsequent runs reuse
+the same session. The profile lives in
+`~/.ess-service-now-incident/browser-profile`, separate from other
+ServiceNow tools.
 
 ## What you get
 
@@ -135,14 +139,16 @@ my-team-tool = "my_team_tool.__main__:main"
 
 ## Errors
 
-All library errors derive from `ServiceNowIncidentError`:
+All library errors derive from `ServiceNowIncidentError`, which is
+`ess_service_now.ServiceNowError`. The other names are also the shared
+package's classes, so catching either module's exception works.
 
 | Exception                | Raised when                                           |
 | ------------------------ | ----------------------------------------------------- |
 | `InputParseError`        | The input is not a recognisable URL or `INC...` number, or no instance is supplied. |
-| `AuthenticationError`    | SSO login times out or the Table API returns 401/403. |
-| `IncidentNotFoundError`  | The Table API returns an empty result set.            |
-| `APIError`               | The Table API returns a non-success HTTP status, or the response is not JSON. |
+| `AuthenticationError`    | SSO login does not complete (30 seconds headless, 5 minutes with `--headed`), no session starts, or the Table API returns 401/403. |
+| `IncidentNotFoundError`  | No incident has that number or sys_id. Subclass of `ess_service_now.RecordNotFoundError`. |
+| `APIError`               | The Table API returns another error status, or the response is not JSON. |
 
 ## Hostname safety
 
