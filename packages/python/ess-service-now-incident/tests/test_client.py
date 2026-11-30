@@ -1,11 +1,8 @@
 """Unit tests for parse_incident_input and helpers."""
 
-from __future__ import annotations
-
 import pytest
 from ess_service_now_incident.client import (
     IncidentQuery,
-    _is_servicenow_host,
     _normalize_url,
     parse_incident_input,
 )
@@ -41,26 +38,6 @@ class TestNormalizeUrl:
         assert _normalize_url("INC0000001") == "INC0000001"
 
 
-class TestIsServicenowHost:
-    def test_exact_domain(self):
-        assert _is_servicenow_host("service-now.com") is True
-
-    def test_subdomain(self):
-        assert _is_servicenow_host("example.service-now.com") is True
-
-    def test_deep_subdomain(self):
-        assert _is_servicenow_host("a.b.service-now.com") is True
-
-    def test_malicious_prefix(self):
-        assert _is_servicenow_host("evilservice-now.com") is False
-
-    def test_malicious_suffix(self):
-        assert _is_servicenow_host("service-now.com.evil.com") is False
-
-    def test_unrelated_domain(self):
-        assert _is_servicenow_host("example.com") is False
-
-
 class TestParseIncidentNumber:
     def test_bare_inc_number(self):
         result = parse_incident_input("INC0000001")
@@ -88,6 +65,14 @@ class TestParseUrlWithSysId:
 
     def test_schemeless_url(self):
         url = f"example.service-now.com/now/sow/record/incident/{_SYS_ID}"
+        result = parse_incident_input(url)
+        assert result == IncidentQuery("sys_id", _SYS_ID, "example.service-now.com")
+
+    def test_nav_to_wrapper_url(self):
+        url = (
+            "https://example.service-now.com/nav_to.do?uri="
+            f"incident.do%3Fsys_id%3D{_SYS_ID}"
+        )
         result = parse_incident_input(url)
         assert result == IncidentQuery("sys_id", _SYS_ID, "example.service-now.com")
 

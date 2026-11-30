@@ -7,7 +7,8 @@ applyTo: "**/tools/**,**/cli.py,**/commands/**,**/*.sh,**/__main__.py"
 
 Applies to **every command-line tool produced in this repo**, whatever the language or
 argument parser: Click groups, `argparse` scripts under `tools/`, Django management
-commands, TypeScript `bin` entries, and shell scripts.
+commands, TypeScript `bin` entries, and shell scripts. Companion rules: `ess-cli-streams`,
+`ess-cli-json-output`, and `ess-cli-input-and-help`.
 
 ## The three requirements
 
@@ -36,8 +37,12 @@ without depending on recall.
 
 - `--dry-run` wins if both flags are passed.
 - When a **real write** would occur, never silently proceed without explicit consent.
-  Without a TTY, or in `--json` mode, fail and tell the operator to pass `--yes`.
-  `--dry-run` skips this check because nothing is written.
+  When stdin is not a TTY, or when `--json` was passed explicitly, fail and tell the
+  operator to pass `--yes`. `--dry-run` skips this check because nothing is written.
+- JSON output chosen **automatically** because stdout is piped (see `ess-cli-json-output`)
+  does not by itself require `--yes`. A person running `tool delete x | jq` still has a
+  terminal on stdin and answers the prompt on stderr. Base the check on stdin and on the
+  explicit flag, never on stdout.
 
 ## Read-only commands
 
@@ -63,11 +68,14 @@ def _confirm_or_abort(options, account, locations, *, skip: bool) -> None:
     if skip or options.dry_run:
         return
 
-    # Real write only; --dry-run returned above. --json has no interactive
-    # prompt to fall back on, so make the caller opt in rather than silently
-    # skipping the guard.
+    # Real write only; --dry-run returned above. An explicit --json or a
+    # non-terminal stdin has no interactive prompt to fall back on, so make the
+    # caller opt in rather than silently skipping the guard. options.as_json is
+    # the --json flag itself, not the automatic mode chosen for a piped stdout.
     if options.as_json:
         raise click.UsageError("--json requires --yes, which confirms the write.")
+    if not sys.stdin.isatty():
+        raise click.UsageError("No terminal to confirm on; pass --yes to confirm the write.")
 
     click.confirm(f"\nSet a new password for {account} in {len(locations)} location(s)?",
                   abort=True, err=True)

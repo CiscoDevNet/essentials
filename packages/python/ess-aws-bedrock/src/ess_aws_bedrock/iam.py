@@ -12,6 +12,8 @@ from dataclasses import dataclass
 import pulumi
 import pulumi_aws as aws
 
+from .config import AwsBedrockConfig
+
 _BEDROCK_SERVICE_NAME = "bedrock.amazonaws.com"
 
 
@@ -106,57 +108,44 @@ def _build_policy_document(
     return json.dumps({"Version": "2012-10-17", "Statement": statements})
 
 
-def create_iam(  # noqa: PLR0913
-    user_name: str,
-    policy_name: str,
-    model_patterns: Sequence[str],
-    tags: dict[str, str],
+def create_iam(
+    config: AwsBedrockConfig,
     extra_statements: Sequence[dict] = (),
-    *,
-    create_access_key: bool = True,
-    create_bedrock_api_key: bool = False,
-    bedrock_api_key_age_days: int | None = None,
 ) -> IamOutputs:
     """Create an IAM user with Bedrock invoke permissions and credentials.
 
     Args:
-        user_name: Name for the IAM user.
-        policy_name: Name for the inline IAM policy.
-        model_patterns: Model ID patterns to allow (e.g. ``["anthropic.*"]``).
-        tags: AWS resource tags to apply.
+        config: Resolved Bedrock stack configuration. User name, policy
+            name, model patterns, tags, and credential options are read
+            from this object.
         extra_statements: Additional IAM policy statements to merge into the
             policy document (e.g. for Bedrock Knowledge Bases or Agents).
             Must be plain Python dicts — Pulumi ``Output`` values inside
             statements will cause ``json.dumps()`` to fail.
-        create_access_key: Create a long-lived IAM access key.
-        create_bedrock_api_key: Create a Bedrock API key (service-specific
-            credential) and allow ``bedrock:CallWithBearerToken``.
-        bedrock_api_key_age_days: Days until the Bedrock API key expires.
-            ``None`` creates a key that never expires.
 
     Returns:
         IamOutputs with user identifiers and the enabled credentials.
     """
     user = aws.iam.User(
         "bedrock-user",
-        name=user_name,
-        tags=tags,
+        name=config.user_name,
+        tags=config.tags,
     )
 
     aws.iam.UserPolicy(
         "bedrock-policy",
         user=user.name,
-        name=policy_name,
+        name=config.policy_name,
         policy=_build_policy_document(
-            model_patterns,
+            config.model_patterns,
             extra_statements,
-            allow_bearer_token=create_bedrock_api_key,
+            allow_bearer_token=config.create_bedrock_api_key,
         ),
     )
 
     outputs = IamOutputs(user_name=user.name, user_arn=user.arn)
 
-    if create_access_key:
+    if config.create_access_key:
         access_key = aws.iam.AccessKey(
             "bedrock-access-key",
             user=user.name,
@@ -164,12 +153,12 @@ def create_iam(  # noqa: PLR0913
         outputs.access_key_id = access_key.id
         outputs.secret_access_key = access_key.secret
 
-    if create_bedrock_api_key:
+    if config.create_bedrock_api_key:
         credential = aws.iam.ServiceSpecificCredential(
             "bedrock-api-key",
             service_name=_BEDROCK_SERVICE_NAME,
             user_name=user.name,
-            credential_age_days=bedrock_api_key_age_days,
+            credential_age_days=config.bedrock_api_key_age_days,
         )
         # For Bedrock, the secret is already the complete ABSK... API key.
         outputs.bedrock_api_key = pulumi.Output.secret(

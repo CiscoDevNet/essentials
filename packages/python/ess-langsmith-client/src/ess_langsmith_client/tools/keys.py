@@ -362,7 +362,10 @@ def create(  # noqa: PLR0913 -- Click maps one parameter per option
 
     if dry_run:
         if output_format == "json":
-            plan = {"dry_run": True, "description": description}
+            plan: dict[str, Any] = {"dry_run": True, "description": description}
+            tenant_id = client.headers.get("X-Tenant-Id")
+            if tenant_id:
+                plan["workspace_id"] = tenant_id
             click.echo(json.dumps(plan, indent=2))
         else:
             click.echo(f"Dry run: would create key {target}; nothing changed.")

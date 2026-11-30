@@ -1,0 +1,29 @@
+[project]
+name = "ess-service-now"
+version = "0.1.0"
+description = "Read and update ServiceNow records through an authenticated browser session"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "ess-browser",
+    "playwright>=1.40.0",
+]
+
+[tool.uv.sources]
+ess-browser = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+exclude = ["**/test_*.py"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ess_service_now"]

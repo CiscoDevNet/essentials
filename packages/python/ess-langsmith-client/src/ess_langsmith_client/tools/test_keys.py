@@ -303,10 +303,34 @@ class TestCreate:
         assert created == []
 
     def test_dry_run_json_needs_no_yes(self, monkeypatch):
+        monkeypatch.delenv("LANGSMITH_WORKSPACE_ID", raising=False)
         created: list[str] = []
         result = self._run(monkeypatch, ["--dry-run", "--format", "json"], created)
         assert result.exit_code == 0
         assert json.loads(result.output) == {"dry_run": True, "description": "new-key"}
+        assert created == []
+
+    def test_dry_run_json_includes_workspace_id(self, monkeypatch):
+        created: list[str] = []
+        result = self._run(
+            monkeypatch,
+            ["--dry-run", "--format", "json", "--workspace-id", "ws-dev"],
+            created,
+        )
+        assert result.exit_code == 0
+        assert json.loads(result.output) == {
+            "dry_run": True,
+            "description": "new-key",
+            "workspace_id": "ws-dev",
+        }
+        assert created == []
+
+    def test_dry_run_json_includes_workspace_from_env(self, monkeypatch):
+        monkeypatch.setenv("LANGSMITH_WORKSPACE_ID", "ws-from-env")
+        created: list[str] = []
+        result = self._run(monkeypatch, ["--dry-run", "--format", "json"], created)
+        assert result.exit_code == 0
+        assert json.loads(result.output)["workspace_id"] == "ws-from-env"
         assert created == []
 
     def test_yes_skips_the_prompt(self, monkeypatch):
