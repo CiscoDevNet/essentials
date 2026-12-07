@@ -99,6 +99,14 @@ repos:
         always_run: true
         stages: [pre-push]
 
+  # actionlint for GitHub Actions workflows. Both binaries come from PyPI
+  # wheels; shellcheck-py puts ShellCheck on PATH so run: scripts are linted.
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint
+        additional_dependencies: ["shellcheck-py==0.11.0.1"]
+
   # Trailing whitespace and end of file fixes
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
