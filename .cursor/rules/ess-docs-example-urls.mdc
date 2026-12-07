@@ -1,6 +1,6 @@
 ---
 description: Use example.com, example.net, example.org, or example.edu, a subdomain of one, or a name under the reserved .example, .invalid, or .test TLDs for every illustrative host, URL, and email in code, tests, comments, and docs.
-globs: **
+alwaysApply: true
 ---
 
 # Example URLs
