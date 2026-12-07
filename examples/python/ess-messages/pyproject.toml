@@ -8,9 +8,12 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "activitystreams2>=0.5.0",
     "click>=8.1",
+    "ess-cli",
     "ess-outlook",
+    "ess-sentiment",
     "ess-webex",
     "python-dotenv>=1.0.0",
+    "requests>=2.31.0",
 ]
 
 [project.scripts]
@@ -21,7 +24,9 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.uv.sources]
+ess-cli = { workspace = true }
 ess-outlook = { workspace = true }
+ess-sentiment = { workspace = true }
 ess-webex = { workspace = true }
 
 [tool.hatch.build.targets.wheel]

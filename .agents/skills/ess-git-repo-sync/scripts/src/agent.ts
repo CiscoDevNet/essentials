@@ -27,6 +27,7 @@ export interface RunSyncSessionInputs {
   adversarialReview: boolean;
   jargonTerms: string[];
   jargonAllowText: string[];
+  jargonAllowDigests: string[];
   jargonFile: string;
   fastCopy: boolean;
 }
@@ -70,7 +71,7 @@ interface PhaseResult {
 }
 
 async function runExtractPhase(inputs: RunSyncSessionInputs): Promise<PhaseResult> {
-  const { apiKey, primaryModel, reviewModel, plan, sourceScan, maxRevisions, adversarialReview, jargonTerms, jargonAllowText, jargonFile } = inputs;
+  const { apiKey, primaryModel, reviewModel, plan, sourceScan, maxRevisions, adversarialReview, jargonTerms, jargonAllowText, jargonAllowDigests, jargonFile } = inputs;
   if (!plan.extractedPkgAbs || !plan.sourceRepoRoot) {
     throw new Error("runExtractPhase called without extract metadata on the plan.");
   }
@@ -102,6 +103,7 @@ async function runExtractPhase(inputs: RunSyncSessionInputs): Promise<PhaseResul
       adversarialReview,
       jargonTerms,
       jargonAllowText,
+      jargonAllowDigests,
       jargonFile,
       logPrefix: "[extract]",
     });
@@ -118,7 +120,7 @@ async function runExtractPhase(inputs: RunSyncSessionInputs): Promise<PhaseResul
 async function tryFastCopyPhase(
   inputs: RunSyncSessionInputs,
 ): Promise<PhaseResult | null> {
-  const { apiKey, reviewModel, plan, adversarialReview, jargonTerms, jargonAllowText, jargonFile } = inputs;
+  const { apiKey, reviewModel, plan, adversarialReview, jargonTerms, jargonAllowText, jargonAllowDigests, jargonFile } = inputs;
 
   const copied = await copyTreeVerbatim(plan.sourceAbs, plan.targetAbs, repoOwnedItemFiles(jargonFile));
   console.log(
@@ -152,6 +154,7 @@ async function tryFastCopyPhase(
     jargonSeverity: "critical",
     jargonTerms,
     jargonAllowText,
+    jargonAllowDigests,
     jargonFile,
   });
   logScanReport("fast-copy deterministic", deterministic);
@@ -203,7 +206,7 @@ export function canFastCopy(inputs: RunSyncSessionInputs): boolean {
 }
 
 async function runSyncPhase(inputs: RunSyncSessionInputs): Promise<PhaseResult> {
-  const { apiKey, primaryModel, reviewModel, plan, sourceScan, maxRevisions, adversarialReview, jargonTerms, jargonAllowText, jargonFile } = inputs;
+  const { apiKey, primaryModel, reviewModel, plan, sourceScan, maxRevisions, adversarialReview, jargonTerms, jargonAllowText, jargonAllowDigests, jargonFile } = inputs;
 
   if (canFastCopy(inputs)) {
     const fastResult = await tryFastCopyPhase(inputs);
@@ -248,6 +251,7 @@ async function runSyncPhase(inputs: RunSyncSessionInputs): Promise<PhaseResult> 
       adversarialReview,
       jargonTerms,
       jargonAllowText,
+      jargonAllowDigests,
       jargonFile,
       logPrefix: "[primary]",
     });
@@ -270,6 +274,7 @@ interface ScanAndReviseInputs {
   adversarialReview: boolean;
   jargonTerms: string[];
   jargonAllowText: string[];
+  jargonAllowDigests: string[];
   jargonFile: string;
   logPrefix: string;
 }
@@ -288,6 +293,7 @@ async function scanAndReviseLoop({
   adversarialReview,
   jargonTerms,
   jargonAllowText,
+  jargonAllowDigests,
   jargonFile,
   logPrefix,
 }: ScanAndReviseInputs): Promise<PhaseResult> {
@@ -319,6 +325,7 @@ async function scanAndReviseLoop({
       jargonSeverity: "critical",
       jargonTerms,
       jargonAllowText,
+      jargonAllowDigests,
       jargonFile,
     });
     logScanReport(`${logPrefix.replace(/\[|\]/g, "")} deterministic`, deterministic);

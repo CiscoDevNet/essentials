@@ -7,6 +7,7 @@ license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "click>=8.1",
+    "ess-cli",
     "ess-dirs",
     "msal>=1.28.0",
     "python-decouple>=3.8",
@@ -18,6 +19,7 @@ dependencies = [
 ess-outlook = "ess_outlook.__main__:main"
 
 [tool.uv.sources]
+ess-cli = { workspace = true }
 ess-dirs = { workspace = true }
 
 [dependency-groups]

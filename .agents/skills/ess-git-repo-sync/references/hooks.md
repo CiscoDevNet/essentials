@@ -52,18 +52,27 @@ The terms and their exceptions live in `jargon.json` at the repo root (pass
 jargon file itself is never flagged. `allow.paths` are repo-relative globs (`*`,
 `**`, `?`) whose added lines are never flagged; `allow.text` entries are literal
 strings, in exact case, removed from a line before matching, so a forbidden term
-elsewhere on the same line is still caught:
+elsewhere on the same line is still caught; `allow.digests` entries are hex digests
+removed only where one stands as a whole hex token:
 
 ```json
 {
   "terms": ["internal-codename"],
   "allow": {
     "paths": ["docs/examples/**"],
-    "text": ["docs.example.com"]
+    "text": ["docs.example.com"],
+    "digests": ["9f2c00b1cafe0e4d8a7316c5b2e94f07d1a3c8e5"]
   }
 }
 ```
 
 `allow.text` also applies to `sync` and `scan`, and is listed for the agent and the
-reviewer, so a public name that contains a term can stay. `allow.paths` applies to
-the hooks only.
+reviewer, so a public name that contains a term can stay. `allow.digests` also
+applies to `sync` and `scan`. `allow.paths` applies to the hooks only.
+
+`sha256:<64 hex>` and PyPI's file-path digest (`/packages/<2>/<2>/<60 hex>/`) are
+masked without an entry. When a different digest spells a term, list it in
+`allow.digests`: an entry that is not an even number of hex characters, 32 or more,
+fails the check, so
+the list can only ever let digests through. See the
+[Jargon wordlist](cli.md#jargon-wordlist) for details.

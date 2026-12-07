@@ -1,0 +1,37 @@
+[project]
+name = "ess-sentiment"
+version = "0.1.0"
+description = "Deterministic, offline sentiment scoring for short messages (VADER by default, optional transformer backend)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "click>=8.1",
+    "ess-cli",
+    "vaderSentiment>=3.3.2",
+]
+
+[project.optional-dependencies]
+transformer = [
+    "torch>=2.2",
+    "transformers>=4.40",
+]
+
+[project.scripts]
+ess-sentiment = "ess_sentiment.__main__:main"
+
+[tool.uv.sources]
+ess-cli = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ess_sentiment"]
+exclude = ["**/test_*.py"]

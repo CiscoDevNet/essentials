@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -47,6 +48,7 @@ def _message(**kwargs) -> SimpleNamespace:
     defaults = {
         "id": "msg-1",
         "room_id": "room-1",
+        "parent_id": None,
         "person_id": "user-1",
         "person_email": "alice@example.com",
         "text": "Hello world",
@@ -98,6 +100,41 @@ class TestMessages:
         assert len(result) == 1
         assert result[0]["text"] == "Hello world"
 
+    def test_list_messages_stops_at_since(self):
+        newer = _message(id="new", created=datetime(2026, 11, 30, tzinfo=timezone.utc))
+        older = _message(id="old", created=datetime(2026, 11, 1, tzinfo=timezone.utc))
+        never_read = MagicMock(side_effect=AssertionError("paged past the cutoff"))
+
+        def _messages():
+            yield newer
+            yield older
+            never_read()
+
+        client = _make_client()
+        client._api.messages.list = MagicMock(return_value=_messages())
+        result = client.list_messages(
+            "room-1", max_results=10, since=datetime(2026, 11, 24, tzinfo=timezone.utc)
+        )
+
+        assert [msg["id"] for msg in result] == ["new"]
+        never_read.assert_not_called()
+
+    def test_list_messages_naive_since_is_utc(self):
+        msg = _message(created=datetime(2026, 11, 30, tzinfo=timezone.utc))
+        client = _make_client()
+        client._api.messages.list = MagicMock(return_value=iter([msg]))
+
+        assert len(client.list_messages("room-1", since=datetime(2026, 11, 24))) == 1
+
+    def test_list_messages_until_passes_before(self):
+        client = _make_client()
+        client._api.messages.list = MagicMock(return_value=iter([]))
+        client.list_messages("room-1", until=datetime(2026, 11, 25))
+
+        client._api.messages.list.assert_called_once_with(
+            room_id="room-1", before=datetime(2026, 11, 25, tzinfo=timezone.utc)
+        )
+
     def test_send_message(self):
         client = _make_client()
         client._api.messages.create = MagicMock(return_value=_message(id="msg-new"))
@@ -125,6 +162,31 @@ class TestMeetings:
 
         assert len(result) == 1
         assert result[0]["title"] == "Standup"
+
+    def test_list_meetings_window_is_utc_strings(self):
+        client = _make_client()
+        client._api.meetings.list = MagicMock(return_value=iter([]))
+        eastern = timezone(timedelta(hours=-5))
+        client.list_meetings(
+            since=datetime(2026, 12, 1, tzinfo=eastern),
+            until=datetime(2026, 12, 8, tzinfo=timezone.utc),
+        )
+
+        client._api.meetings.list.assert_called_once_with(
+            from_="2026-12-01T05:00:00Z", to_="2026-12-08T00:00:00Z"
+        )
+
+    def test_list_meetings_window_keeps_fractional_seconds(self):
+        client = _make_client()
+        client._api.meetings.list = MagicMock(return_value=iter([]))
+        client.list_meetings(
+            since=datetime(2026, 12, 1, 0, 0, 0, 250000, tzinfo=timezone.utc),
+            until=datetime(2026, 12, 1, 0, 0, 0, 500000),
+        )
+
+        client._api.meetings.list.assert_called_once_with(
+            from_="2026-12-01T00:00:00.250000Z", to_="2026-12-01T00:00:00.500000Z"
+        )
 
 
 class TestAuth:

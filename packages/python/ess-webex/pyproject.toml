@@ -7,8 +7,10 @@ license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "click>=8.1",
+    "ess-cli",
     "ess-dirs",
     "python-dotenv>=1.0.0",
+    "requests>=2.31.0",
     "wxc-sdk>=1.32.0",
 ]
 
@@ -16,6 +18,7 @@ dependencies = [
 ess-webex = "ess_webex.__main__:main"
 
 [tool.uv.sources]
+ess-cli = { workspace = true }
 ess-dirs = { workspace = true }
 
 [dependency-groups]

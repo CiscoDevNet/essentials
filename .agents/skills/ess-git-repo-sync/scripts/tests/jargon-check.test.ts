@@ -24,30 +24,64 @@ const JARGON_CHECK = fileURLToPath(new URL("../src/jargon-check.ts", import.meta
 
 // Made-up terms, so this file needs no exception in the repo's allow list.
 const config = loadJargonConfig(["codename", "*.corp.example"]);
-const noAllow = { paths: [], text: [] };
+const noAllow = { paths: [], text: [], digests: [] };
+
+// Made-up digests that spell the hex-only term `cafe` between digits.
+const CAFE_DIGEST_60 = `${"0".repeat(28)}cafe${"0".repeat(28)}`;
+const CAFE_DIGEST_40 = `${"1".repeat(18)}cafe${"1".repeat(18)}`;
 
 describe("parseJargonOverrides", () => {
   it("accepts a flat array of terms", () => {
     assert.deepEqual(parseJargonOverrides(["codename"]), {
       terms: ["codename"],
-      allow: { paths: [], text: [] },
+      allow: { paths: [], text: [], digests: [] },
     });
   });
 
-  it("reads terms and both allow lists, dropping non-strings", () => {
+  it("reads terms and every allow list, dropping non-strings", () => {
     const overrides = parseJargonOverrides({
       terms: ["codename", 7],
-      allow: { paths: ["docs/**"], text: ["docs.corp.example", null] },
+      allow: {
+        paths: ["docs/**"],
+        text: ["docs.corp.example", null],
+        digests: [CAFE_DIGEST_40.toUpperCase(), 3],
+      },
     });
     assert.deepEqual(overrides, {
       terms: ["codename"],
-      allow: { paths: ["docs/**"], text: ["docs.corp.example"] },
+      allow: { paths: ["docs/**"], text: ["docs.corp.example"], digests: [CAFE_DIGEST_40] },
     });
   });
 
   it("treats a missing or malformed file as empty", () => {
-    assert.deepEqual(parseJargonOverrides(null), { terms: [], allow: { paths: [], text: [] } });
-    assert.deepEqual(parseJargonOverrides({ allow: "docs/**" }).allow, { paths: [], text: [] });
+    assert.deepEqual(parseJargonOverrides(null), { terms: [], allow: { paths: [], text: [], digests: [] } });
+    assert.deepEqual(parseJargonOverrides({ allow: "docs/**" }).allow, { paths: [], text: [], digests: [] });
+  });
+
+  for (const entry of [
+    "cafe",
+    "codename",
+    "0".repeat(30),
+    "0".repeat(31),
+    "0".repeat(33),
+    `${"0".repeat(32)}g`,
+    `sha256:${"0".repeat(64)}`,
+  ]) {
+    it(`rejects an allowed digest that is not one: ${entry}`, () => {
+      assert.throws(
+        () => parseJargonOverrides({ terms: ["codename"], allow: { digests: [entry] } }),
+        /allow\.digests entries must be hex digests of 16 or more bytes/,
+      );
+    });
+  }
+
+  it("accepts whole-byte digests of 16 bytes and up", () => {
+    const digests = ["A".repeat(32), "0".repeat(34), "0".repeat(64)];
+    assert.deepEqual(parseJargonOverrides({ allow: { digests } }).allow.digests, [
+      "a".repeat(32),
+      "0".repeat(34),
+      "0".repeat(64),
+    ]);
   });
 });
 
@@ -88,6 +122,35 @@ describe("findJargonTerms", () => {
     assert.deepEqual(findJargonTerms(`content_hash: ${digest}`, hex), []);
     assert.deepEqual(findJargonTerms(`${digest} cafe-tools`, hex).map((p) => p.term), ["cafe"]);
     assert.deepEqual(findJargonTerms(`id: 00cafe00`, hex).map((p) => p.term), ["cafe"]);
+  });
+
+  it("ignores a term spelled by a PyPI file-path digest but not one next to it", () => {
+    const hex = loadJargonConfig(["cafe"]);
+    const url = `https://files.pythonhosted.org/packages/0a/1b/${CAFE_DIGEST_60}/pkg-1.0-py3-none-any.whl`;
+    assert.deepEqual(findJargonTerms(`{ url = "${url}" }`, hex), []);
+    assert.deepEqual(findJargonTerms(`${url} cafe-tools`, hex).map((p) => p.term), ["cafe"]);
+    assert.deepEqual(
+      findJargonTerms(`/packages/0a/1b/${CAFE_DIGEST_60}0/`, hex).map((p) => p.term),
+      ["cafe"],
+      "a 61-character run is not a PyPI path digest",
+    );
+  });
+
+  it("ignores an allowed digest only where it stands as a whole hex token", () => {
+    const hex = loadJargonConfig(["cafe"]);
+    const allowed = [CAFE_DIGEST_40];
+    assert.deepEqual(findJargonTerms(`commit ${CAFE_DIGEST_40} landed`, hex, [], allowed), []);
+    assert.deepEqual(findJargonTerms(`id=${CAFE_DIGEST_40.toUpperCase()};`, hex, [], allowed), []);
+    assert.deepEqual(findJargonTerms(`commit ${CAFE_DIGEST_40}`, hex).map((p) => p.term), ["cafe"]);
+    assert.deepEqual(
+      findJargonTerms(`commit 2${CAFE_DIGEST_40}2`, hex, [], allowed).map((p) => p.term),
+      ["cafe"],
+      "a longer digest that contains an allowed one is still scanned",
+    );
+    assert.deepEqual(
+      findJargonTerms(`${CAFE_DIGEST_40} cafe-tools`, hex, [], allowed).map((p) => p.term),
+      ["cafe"],
+    );
   });
 
   it("matches allowed text in exact case only", () => {
@@ -166,7 +229,7 @@ describe("scanCommits against a real repository", () => {
       "tests/fixtures/dirty.py": 'HOST = "auth.corp.example"\n',
     });
 
-    const allow = { paths: ["tests/**"], text: ["docs.corp.example"] };
+    const allow = { paths: ["tests/**"], text: ["docs.corp.example"], digests: [] };
     const hits = scanCommits(listUnpublishedCommits(repo, "HEAD"), config, allow);
     const summary = hits.map((hit) => `${hit.location.replace(/[0-9a-f]{7}/, "SHA")} ${hit.term}`);
 
@@ -207,6 +270,31 @@ describe("the jargon-check hook", () => {
     assert.equal(runHook(repo).status, 1);
     assert.deepEqual(flagged(), ["company-jargon.json"]);
     assert.deepEqual(flagged(["--jargon-file", "company-jargon.json"]), ["jargon.json"]);
+  });
+
+  it("fails, naming the file, when an allowed digest is not one", async () => {
+    const repo = await makeRepo("jargon-hook");
+    commitTo(repo, "chore: start", {
+      "jargon.json": JSON.stringify({ terms: ["codename"], allow: { digests: ["codename"] } }),
+      "README.md": "hello\n",
+    });
+
+    const result = runHook(repo);
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /jargon\.json: allow\.digests entries must be hex digests/);
+  });
+
+  it("lets an allowed digest through in added lines", async () => {
+    const repo = await makeRepo("jargon-hook");
+    commitTo(repo, "chore: start", {
+      "jargon.json": JSON.stringify({ terms: ["cafe"], allow: { digests: [CAFE_DIGEST_40] } }),
+      "NOTES.md": `pinned at ${CAFE_DIGEST_40}\n`,
+    });
+
+    const result = runHook(repo);
+
+    assert.equal(result.status, 0, result.stderr);
   });
 
   it("passes a clean history", async () => {

@@ -51,14 +51,16 @@ export interface JargonConfig {
 // Exceptions to the wordlist. `paths` are repo-relative globs (`*`, `**`, `?`)
 // whose contents are never flagged; `text` entries are literal strings that are
 // blanked out of a line before matching, so an allowed hostname on the same
-// line as a forbidden one still leaves the forbidden one flagged.
+// line as a forbidden one still leaves the forbidden one flagged. `digests` are
+// hex digests blanked out only where one stands as a whole hex token.
 export interface JargonAllowList {
   paths: string[];
   text: string[];
+  digests: string[];
 }
 
 // A parsed jargon file. Accepts a flat array of terms or
-// `{ "terms": [...], "allow": { "paths": [...], "text": [...] } }`.
+// `{ "terms": [...], "allow": { "paths": [...], "text": [...], "digests": [...] } }`.
 export interface JargonOverrides {
   terms: string[];
   allow: JargonAllowList;
@@ -69,21 +71,44 @@ const toStrings = (value: unknown): string[] =>
     ? value.filter((entry): entry is string => typeof entry === "string")
     : [];
 
+// An allowed digest must look like one, so a word can never be allowed through
+// `digests`: whole bytes in hex, at least as many as an MD5.
+const MIN_DIGEST_BYTES = 16;
+const DIGEST_ENTRY = new RegExp(`^(?:[0-9a-f]{2}){${MIN_DIGEST_BYTES},}$`, "i");
+
+// Throws on an entry that is not a digest: a malformed wordlist must not
+// quietly change what the scan lets through.
+function toDigests(value: unknown): string[] {
+  return toStrings(value).map((entry) => {
+    if (!DIGEST_ENTRY.test(entry)) {
+      throw new Error(
+        `allow.digests entries must be hex digests of ${MIN_DIGEST_BYTES} or more bytes, two hex characters per byte; got '${entry}'.`,
+      );
+    }
+    return entry.toLowerCase();
+  });
+}
+
 export function parseJargonOverrides(parsed: unknown): JargonOverrides {
   if (Array.isArray(parsed)) {
-    return { terms: toStrings(parsed), allow: { paths: [], text: [] } };
+    return { terms: toStrings(parsed), allow: { paths: [], text: [], digests: [] } };
   }
   if (!parsed || typeof parsed !== "object") {
-    return { terms: [], allow: { paths: [], text: [] } };
+    return { terms: [], allow: { paths: [], text: [], digests: [] } };
   }
   const { terms, allow } = parsed as { terms?: unknown; allow?: unknown };
   const allowObject = (allow && typeof allow === "object" ? allow : {}) as {
     paths?: unknown;
     text?: unknown;
+    digests?: unknown;
   };
   return {
     terms: toStrings(terms),
-    allow: { paths: toStrings(allowObject.paths), text: toStrings(allowObject.text) },
+    allow: {
+      paths: toStrings(allowObject.paths),
+      text: toStrings(allowObject.text),
+      digests: toDigests(allowObject.digests),
+    },
   };
 }
 
@@ -129,15 +154,41 @@ export function maskAllowedText(line: string, allowText: readonly string[]): str
 }
 
 // A hex digest spells short terms by chance: a term made only of the letters
-// a-f, between digits, appears in roughly one SHA-256 in 170.
+// a-f, between digits, appears in roughly one SHA-256 in 170. Two digest forms
+// are always masked: `sha256:<64 hex>`, and the 60-hex tail of a PyPI file path,
+// `/packages/<2 hex>/<2 hex>/<60 hex>/`, as lock files record them. Any other
+// digest is masked only when `allow.digests` lists it.
 const SHA256_DIGEST = /sha256:[0-9a-f]{64}/gi;
+const PYPI_PATH_DIGEST = /(\/packages\/[0-9a-f]{2}\/[0-9a-f]{2}\/)[0-9a-f]{60}(?=\/)/gi;
+
+function maskAllowedDigests(line: string, allowDigests: readonly string[]): string {
+  let masked = line;
+  for (const digest of allowDigests) {
+    masked = masked.replace(new RegExp(`(?<![0-9a-f])${digest}(?![0-9a-f])`, "gi"), " ");
+  }
+  return masked;
+}
+
+// Blanks out everything a line may contain without being flagged: allowed
+// text, the automatically masked digest forms, and allowed digests.
+export function maskJargonExceptions(
+  line: string,
+  allowText: readonly string[] = [],
+  allowDigests: readonly string[] = [],
+): string {
+  const masked = maskAllowedText(line, allowText)
+    .replace(SHA256_DIGEST, " ")
+    .replace(PYPI_PATH_DIGEST, "$1 ");
+  return maskAllowedDigests(masked, allowDigests);
+}
 
 export function findJargonTerms(
   line: string,
   config: JargonConfig,
   allowText: readonly string[] = [],
+  allowDigests: readonly string[] = [],
 ): JargonPattern[] {
-  const masked = maskAllowedText(line, allowText).replace(SHA256_DIGEST, " ");
+  const masked = maskJargonExceptions(line, allowText, allowDigests);
   return config.patterns.filter((pattern) => pattern.regex.test(masked));
 }
 

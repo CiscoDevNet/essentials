@@ -75,8 +75,14 @@ repos:
       # Runs first so later commit-msg checks never see the injected trailer.
       - id: strip-cursor-coauthor
         name: strip Cursor co-author trailer
-        entry: tools/shell/strip-cursor-coauthor.sh
+        entry: skills/ess/ess-git-commits/scripts/strip-cursor-coauthor.sh
         language: script
+        stages: [commit-msg]
+        pass_filenames: true
+      - id: commitizen
+        name: commitizen (conventional commits, 50 chars)
+        entry: uv run cz check --allow-abort -l 50 --commit-msg-file
+        language: system
         stages: [commit-msg]
         pass_filenames: true
       - id: jargon-commit-msg
@@ -92,6 +98,14 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+
+  # actionlint for GitHub Actions workflows. Both binaries come from PyPI
+  # wheels; shellcheck-py puts ShellCheck on PATH so run: scripts are linted.
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint
+        additional_dependencies: ["shellcheck-py==0.11.0.1"]
 
   # Trailing whitespace and end of file fixes
   - repo: https://github.com/pre-commit/pre-commit-hooks

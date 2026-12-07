@@ -1,7 +1,8 @@
 """OAuth token management for the ess-webex CLI.
 
 Handles the authorization code flow, token caching, and automatic refresh.
-Tokens are cached at ~/.cache/ess-webex/token.json.
+Tokens are cached at $XDG_CACHE_HOME/ess-webex/token.json
+(default ~/.cache/ess-webex/token.json).
 """
 
 from __future__ import annotations
@@ -9,20 +10,25 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import sys
 import time
 import webbrowser
+from enum import StrEnum
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
-from ess_dirs import write_secure
+from ess_dirs import cache_dir, write_secure
 
-TOKEN_CACHE = os.path.expanduser("~/.cache/ess-webex/token.json")
 AUTHORIZE_URL = "https://webexapis.com/v1/authorize"
 TOKEN_URL = "https://webexapis.com/v1/access_token"
+PEOPLE_ME_URL = "https://webexapis.com/v1/people/me"
 REDIRECT_URI = "http://localhost:3030/callback"
 REFRESH_MARGIN_SECS = 120
+
+# How long login waits for the browser to redirect back before giving up.
+_LOGIN_TIMEOUT_SECONDS = 300
 
 SCOPES = " ".join(
     [
@@ -40,17 +46,29 @@ class WebexOAuthError(Exception):
     """Raised when OAuth authentication fails."""
 
 
+class AuthState(StrEnum):
+    """Whether Webex calls can be made without prompting the user."""
+
+    OK = "ok"
+    SIGNED_OUT = "signed_out"
+    NOT_CONFIGURED = "not_configured"
+
+
+def _token_cache_path() -> Path:
+    return cache_dir("ess-webex") / "token.json"
+
+
 def _load_cache() -> dict | None:
     """Load cached token data from disk."""
-    if not os.path.exists(TOKEN_CACHE):
+    cache_path = _token_cache_path()
+    if not cache_path.exists():
         return None
-    with open(TOKEN_CACHE) as f:
-        return json.load(f)
+    return json.loads(cache_path.read_text())
 
 
 def _save_cache(data: dict) -> None:
     """Persist token data to disk with restrictive permissions."""
-    write_secure(TOKEN_CACHE, json.dumps(data, indent=2))
+    write_secure(str(_token_cache_path()), json.dumps(data, indent=2))
 
 
 def _is_expired(data: dict) -> bool:
@@ -77,6 +95,9 @@ def _refresh_token(data: dict) -> dict:
         },
         timeout=30,
     )
+    if resp.status_code == HTTPStatus.TOO_MANY_REQUESTS or resp.status_code >= 500:  # noqa: PLR2004
+        # Transient: let requests.HTTPError propagate instead of reporting signed out.
+        resp.raise_for_status()
     if resp.status_code != 200:  # noqa: PLR2004
         msg = f"Token refresh failed: {resp.text}"
         raise WebexOAuthError(msg)
@@ -156,20 +177,17 @@ def login() -> str:
         def log_message(self, format, *args):  # noqa: A002
             pass
 
-    print(  # noqa: T201
-        "Opening browser for Webex authorization...",
-        file=sys.stderr,
-    )
     webbrowser.open(auth_url)
 
     server = HTTPServer(("localhost", 3030), CallbackHandler)  # noqa: S104
+    server.timeout = _LOGIN_TIMEOUT_SECONDS
     try:
         server.handle_request()
     finally:
         server.server_close()
 
     if not auth_code:
-        msg = "No authorization code received"
+        msg = f"No authorization code received within {_LOGIN_TIMEOUT_SECONDS} seconds"
         raise WebexOAuthError(msg)
 
     if not state_valid:
@@ -194,6 +212,36 @@ def login() -> str:
     token_data = resp.json()
     token_data["expires_at"] = time.time() + token_data.get("expires_in", 43200)
     _save_cache(token_data)
-
-    print("Authenticated successfully.", file=sys.stderr)  # noqa: T201
     return token_data["access_token"]
+
+
+def _has_oauth_app() -> bool:
+    return bool(
+        os.environ.get("WEBEX_CLIENT_ID") and os.environ.get("WEBEX_CLIENT_SECRET")
+    )
+
+
+def get_auth_state() -> AuthState:
+    """Report whether a working token is available without prompting.
+
+    Resolves a token the same way ``get_access_token`` does (refreshing a
+    cached OAuth token if needed), then confirms Webex accepts it by reading
+    the caller's own profile. Never opens a browser.
+
+    Raises:
+        requests.RequestException: Webex could not be reached.
+    """
+    if not os.environ.get("WEBEX_ACCESS_TOKEN") and _load_cache() is None:
+        return AuthState.SIGNED_OUT if _has_oauth_app() else AuthState.NOT_CONFIGURED
+    try:
+        token = get_access_token()
+    except WebexOAuthError:
+        return AuthState.SIGNED_OUT
+
+    resp = requests.get(
+        PEOPLE_ME_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15
+    )
+    if resp.status_code == HTTPStatus.UNAUTHORIZED:
+        return AuthState.SIGNED_OUT
+    resp.raise_for_status()
+    return AuthState.OK

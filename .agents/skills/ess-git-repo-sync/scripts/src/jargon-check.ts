@@ -123,7 +123,7 @@ export function scanMessage(
 ): JargonHit[] {
   const hits: JargonHit[] = [];
   lines.forEach((line, index) => {
-    for (const pattern of findJargonTerms(line, config, allow.text)) {
+    for (const pattern of findJargonTerms(line, config, allow.text, allow.digests)) {
       hits.push({
         location: `${locationPrefix} line ${index + 1}`,
         term: pattern.term,
@@ -147,7 +147,7 @@ export function scanCommits(
     );
     for (const added of commit.addedLines) {
       if (isAllowedPath(added.file, allow.paths)) continue;
-      for (const pattern of findJargonTerms(added.text, config, allow.text)) {
+      for (const pattern of findJargonTerms(added.text, config, allow.text, allow.digests)) {
         hits.push({
           location: `commit ${shortSha} ${added.file}:${added.line}`,
           term: pattern.term,
@@ -207,7 +207,13 @@ export function main(argv: readonly string[]): number {
     return 1;
   }
   const repoRoot = git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
-  const overrides = loadRepoOverrides(repoRoot, jargonFile);
+  let overrides: JargonOverrides;
+  try {
+    overrides = loadRepoOverrides(repoRoot, jargonFile);
+  } catch (error) {
+    console.error(`${path.join(repoRoot, jargonFile)}: ${(error as Error).message}`);
+    return 1;
+  }
   const config = loadJargonConfig(overrides.terms);
   if (config.patterns.length === 0) {
     console.error(

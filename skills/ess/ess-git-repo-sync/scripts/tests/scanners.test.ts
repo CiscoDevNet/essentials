@@ -82,6 +82,24 @@ describe("jargon scanner", () => {
     assert.deepEqual(findings.map((f) => f.line), [2]);
   });
 
+  it("masks the same digests as the git hooks", async () => {
+    const spelled = `${"0".repeat(28)}cafe${"0".repeat(28)}`;
+    const allowed = `${"1".repeat(18)}cafe${"1".repeat(18)}`;
+    const root = await makeRepo("jargon-digests", {
+      "uv.lock": [
+        `{ url = "https://files.pythonhosted.org/packages/0a/1b/${spelled}/pkg.whl" }`,
+        `hash = "sha256:${"0".repeat(30)}cafe${"0".repeat(30)}"`,
+        `pinned = "${allowed}"`,
+        "owner = cafe-tools",
+        "",
+      ].join("\n"),
+    });
+
+    const findings = await scanJargon(root, { severity: "critical", terms: ["cafe"], allowDigests: [allowed] });
+
+    assert.deepEqual(findings.map((f) => f.line), [4]);
+  });
+
   it("respects custom severity", async () => {
     const findings = await scanJargon(await makeFixtureRepo("dirty-package"), { severity: "warning", terms });
     assert.ok(findings.length > 0);

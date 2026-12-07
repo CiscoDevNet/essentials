@@ -1,0 +1,33 @@
+[project]
+name = "ess-microsoft-graph-explorer"
+version = "0.1.0"
+description = "Get a Microsoft Graph access token from Graph Explorer's browser session"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "click>=8.1",
+    "ess-browser",
+    "ess-cli",
+    "playwright>=1.40.0",
+]
+
+[project.scripts]
+ess-microsoft-graph-explorer = "ess_microsoft_graph_explorer.__main__:main"
+
+[tool.uv.sources]
+ess-browser = { workspace = true }
+ess-cli = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ess_microsoft_graph_explorer"]
+exclude = ["**/test_*.py"]

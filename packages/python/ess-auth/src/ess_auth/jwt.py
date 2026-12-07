@@ -88,8 +88,28 @@ def decode_jwt(
     return pyjwt.decode(token, secret, algorithms=[algorithm])
 
 
+def _unverified_alg_and_kid(token: str) -> tuple[str | None, str | None]:
+    """Return the token's ``alg`` and ``kid`` without verifying the signature."""
+    try:
+        header = pyjwt.get_unverified_header(token)
+    except pyjwt.InvalidTokenError as exc:
+        raise AuthenticationError("Invalid token") from exc
+    alg = header.get("alg")
+    kid = header.get("kid")
+    alg_s = alg if isinstance(alg, str) and alg else None
+    kid_s = kid if isinstance(kid, str) and kid else None
+    return alg_s, kid_s
+
+
 class JWKSVerifier:
-    """Verify JWTs against a JWKS endpoint (RS256) with optional HS256 fallback.
+    """Verify JWTs against a JWKS endpoint (RS256) or an optional HS256 secret.
+
+    The unverified header ``alg`` picks one path, and each path pins its
+    algorithm. HS256 tokens (BFF-minted, typically no ``kid``) are verified
+    with the shared secret only. RS256 tokens must carry a ``kid``; any other
+    header is rejected before the JWKS lookup. PyJWT treats a missing or
+    unknown ``kid`` as a cache miss and re-fetches the keys endpoint, so
+    rejecting tokens that can never verify keeps them off the network.
 
     Parameters
     ----------
@@ -100,8 +120,8 @@ class JWKSVerifier:
     audience:
         Expected ``aud`` claim value.
     hs256_secret:
-        Optional shared secret for HS256 fallback. When *None*, only RS256
-        is attempted.
+        Optional shared secret for HS256 tokens. When *None*, HS256 tokens
+        are rejected and only RS256 is accepted.
     """
 
     def __init__(
@@ -123,11 +143,36 @@ class JWKSVerifier:
         self._audience = audience
         self._hs256_secret = hs256_secret or None
 
+    def _verify_hs256(self, token: str) -> dict:
+        """Verify *token* as HS256 using the configured shared secret."""
+        if not self._hs256_secret:
+            raise AuthenticationError("Invalid token")
+        try:
+            return pyjwt.decode(token, self._hs256_secret, algorithms=["HS256"])
+        except pyjwt.InvalidTokenError as exc:
+            raise AuthenticationError("Invalid token") from exc
+
+    def _verify_rs256(self, token: str) -> dict:
+        """Verify *token* as RS256 using the JWKS signing key."""
+        try:
+            signing_key = self._jwks_client.get_signing_key_from_jwt(token)
+            return pyjwt.decode(
+                token,
+                signing_key.key,
+                algorithms=["RS256"],
+                audience=self._audience,
+                issuer=self._issuer,
+            )
+        except (pyjwt.InvalidTokenError, pyjwt.PyJWKClientError) as exc:
+            logger.debug("RS256 verification failed", exc_info=True)
+            raise AuthenticationError("Invalid token") from exc
+
     def verify(self, token: str) -> dict:
         """Decode and verify a JWT token.
 
-        Tries RS256 (JWKS) first. If that fails and an HS256 secret is
-        configured, falls back to HS256 verification.
+        HS256 tokens use the shared secret and never touch JWKS. RS256
+        tokens with a ``kid`` use JWKS. Every other header is rejected
+        without a JWKS lookup, so it cannot force a keys-endpoint fetch.
 
         Returns
         -------
@@ -139,25 +184,12 @@ class JWKSVerifier:
         AuthenticationError
             If verification fails for all configured methods.
         """
-        try:
-            signing_key = self._jwks_client.get_signing_key_from_jwt(token)
-            return pyjwt.decode(
-                token,
-                signing_key.key,
-                algorithms=["RS256"],
-                audience=self._audience,
-                issuer=self._issuer,
-            )
-        except (pyjwt.InvalidTokenError, pyjwt.PyJWKClientError):
-            logger.debug("RS256 verification failed, trying fallback", exc_info=True)
-
-        if self._hs256_secret:
-            try:
-                return pyjwt.decode(token, self._hs256_secret, algorithms=["HS256"])
-            except pyjwt.InvalidTokenError:
-                pass
-
-        raise AuthenticationError("Invalid token")
+        alg, kid = _unverified_alg_and_kid(token)
+        if alg == "HS256":
+            return self._verify_hs256(token)
+        if alg != "RS256" or kid is None:
+            raise AuthenticationError("Invalid token")
+        return self._verify_rs256(token)
 
     @staticmethod
     def extract_token(
