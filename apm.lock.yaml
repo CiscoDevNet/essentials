@@ -205,9 +205,9 @@ dependencies:
   deployed_file_hashes:
     .agents/skills/ess-git-repo-sync/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/ess-git-repo-sync/SKILL.md: sha256:7e611cc08fd21dd87608f231985054cacd7ef2688823d7ef3791c9ef2dda59dc
-    .agents/skills/ess-git-repo-sync/references/cli.md: sha256:72329a1b2a946f246519d023075c3e4fa53f2a1980ab329e238d41a6ac088e41
+    .agents/skills/ess-git-repo-sync/references/cli.md: sha256:9d0d4f0ecb8437b1863e25bea879095f639cf47e023187287dd0ce590da3c433
     .agents/skills/ess-git-repo-sync/references/cursor-sdk.md: sha256:6383379325d5a66e9bf31f6ea402e039c0acaa3e20f3c2c81f8df82a8d353942
-    .agents/skills/ess-git-repo-sync/references/hooks.md: sha256:64a82cfb89a40c2ae7d899cedacb9352d8f706c014462ab272f932b416de10d7
+    .agents/skills/ess-git-repo-sync/references/hooks.md: sha256:f4c1c2bd02e9f09d7e0c0117853ff7c8e48406338537ba18503a503ff407b10a
     .agents/skills/ess-git-repo-sync/references/install.md: sha256:12a03dbfcad07a3d01f245864034022a312006fdb894dd8f8450d9db0197c4b4
     .agents/skills/ess-git-repo-sync/scripts/.secretlintrc.json: sha256:1c0e86ca72216c22cc77b1c94c27f975b731aa9e104167f5d57a5befa654c10e
     .agents/skills/ess-git-repo-sync/scripts/package.json: sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8
@@ -226,7 +226,7 @@ dependencies:
     .agents/skills/ess-git-repo-sync/scripts/src/extract-plan.ts: sha256:825770ad3c2c9c404906935ce48a5387be769d3cab0a9c0b9d22ca4ece20cc63
     .agents/skills/ess-git-repo-sync/scripts/src/file-set.ts: sha256:44ae4eb2f831e38ebcd99e7ff1b4a6e69ee4972b253fc2b3ae4523fc25eba55e
     .agents/skills/ess-git-repo-sync/scripts/src/jargon-check.ts: sha256:323f2b25d703101aaae35487398ea536e57a58819cd5012d02800a9b3dcc059b
-    .agents/skills/ess-git-repo-sync/scripts/src/jargon-list.ts: sha256:a4b678cc1d3456284b1e874b9dafa6e3754dee9ca5cac1f1157e929bcadb4cbd
+    .agents/skills/ess-git-repo-sync/scripts/src/jargon-list.ts: sha256:8cd02ab5d8db633a38c73f9a98bd64402090b52d67e4dcf9574b785f2b62cb67
     .agents/skills/ess-git-repo-sync/scripts/src/jargon-overrides.ts: sha256:c68618af89682151a2f4763def7322615ad58871e4458fc802b58e6a1d7e5af2
     .agents/skills/ess-git-repo-sync/scripts/src/model-resolver.ts: sha256:e625a2d6a78ba4a9845b04d992b0fea559cbd0a01f70cc8882ab8e8c448386ac
     .agents/skills/ess-git-repo-sync/scripts/src/preflight-command.ts: sha256:8bd5eaf8b3ac569c8b1c316d14cf796b3fb3c1ccb256e9ec3b17a2b73412f4d4
@@ -255,7 +255,7 @@ dependencies:
     .agents/skills/ess-git-repo-sync/scripts/tests/fixtures/clean-package/src/main.py: sha256:ce06ee5f336a3148f6a4f84d5e49102e624ac933d0f4ae3f1e9fbef974494617
     .agents/skills/ess-git-repo-sync/scripts/tests/fixtures/dirty-package/README.md: sha256:5ceb834f491cf9ce3cc9ad85912f17a10d4fe1a9dc1f62890c835db41d65e908
     .agents/skills/ess-git-repo-sync/scripts/tests/fixtures/dirty-package/src/client.py: sha256:ee9eb3912db277bfd774201bb0c960e83d02abf2cac984e0a5d8642fa1e88624
-    .agents/skills/ess-git-repo-sync/scripts/tests/jargon-check.test.ts: sha256:88d23da8508b4a1dc2d76d2e2f9618594cd91610084637b53ec89e111c518df5
+    .agents/skills/ess-git-repo-sync/scripts/tests/jargon-check.test.ts: sha256:bafe0c1c41787cecf83e7c493c8cc817b4e3dc6df1e2ffd5436faf2367852b05
     .agents/skills/ess-git-repo-sync/scripts/tests/prompts.test.ts: sha256:febb849e9b60d2149f64b1c0eec35f77a071acf9ed1260daa8dd1dab5fad1fe5
     .agents/skills/ess-git-repo-sync/scripts/tests/read-only-commands.test.ts: sha256:316ff8003009c995d1b4edeaa38e0d3edbbc15786560316f15e1afb615add3bf
     .agents/skills/ess-git-repo-sync/scripts/tests/scanners.test.ts: sha256:40feaae6e615c5793af47cd798fa448022b3e9b5df3bdbf983bf944689a1c6dc
@@ -265,7 +265,7 @@ dependencies:
     .agents/skills/ess-git-repo-sync/scripts/tsconfig.json: sha256:3e3a88d2f746d127380918c35a543257f1eec2c4ba3f1e269749e51c6ba1f549
   source: local
   local_path: ./skills/ess/ess-git-repo-sync
-  content_hash: sha256:46d16fc101100b5f9298023384da2f5bca7ca870a62e39a8f23d65e33b32cfca
+  content_hash: sha256:614733735c289433f6de462e61b6ddeebd6a3a460b4a4620a92e5eeed240acfc
 - repo_url: _local/ess-git-tidy
   name: ess-git-tidy
   version: unknown
@@ -948,7 +948,7 @@ deployments:
   owners:
   - ./skills/ess/ess-git-repo-sync
   active_owner: ./skills/ess/ess-git-repo-sync
-  content_hash: sha256:72329a1b2a946f246519d023075c3e4fa53f2a1980ab329e238d41a6ac088e41
+  content_hash: sha256:9d0d4f0ecb8437b1863e25bea879095f639cf47e023187287dd0ce590da3c433
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-git-repo-sync/references/cursor-sdk.md
@@ -966,7 +966,7 @@ deployments:
   owners:
   - ./skills/ess/ess-git-repo-sync
   active_owner: ./skills/ess/ess-git-repo-sync
-  content_hash: sha256:64a82cfb89a40c2ae7d899cedacb9352d8f706c014462ab272f932b416de10d7
+  content_hash: sha256:f4c1c2bd02e9f09d7e0c0117853ff7c8e48406338537ba18503a503ff407b10a
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-git-repo-sync/references/install.md
@@ -1137,7 +1137,7 @@ deployments:
   owners:
   - ./skills/ess/ess-git-repo-sync
   active_owner: ./skills/ess/ess-git-repo-sync
-  content_hash: sha256:a4b678cc1d3456284b1e874b9dafa6e3754dee9ca5cac1f1157e929bcadb4cbd
+  content_hash: sha256:8cd02ab5d8db633a38c73f9a98bd64402090b52d67e4dcf9574b785f2b62cb67
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-git-repo-sync/scripts/src/jargon-overrides.ts
@@ -1398,7 +1398,7 @@ deployments:
   owners:
   - ./skills/ess/ess-git-repo-sync
   active_owner: ./skills/ess/ess-git-repo-sync
-  content_hash: sha256:88d23da8508b4a1dc2d76d2e2f9618594cd91610084637b53ec89e111c518df5
+  content_hash: sha256:bafe0c1c41787cecf83e7c493c8cc817b4e3dc6df1e2ffd5436faf2367852b05
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-git-repo-sync/scripts/tests/prompts.test.ts

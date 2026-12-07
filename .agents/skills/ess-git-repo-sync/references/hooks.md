@@ -72,6 +72,7 @@ applies to `sync` and `scan`. `allow.paths` applies to the hooks only.
 
 `sha256:<64 hex>` and PyPI's file-path digest (`/packages/<2>/<2>/<60 hex>/`) are
 masked without an entry. When a different digest spells a term, list it in
-`allow.digests`: an entry that is not 32 or more hex characters fails the check, so
+`allow.digests`: an entry that is not an even number of hex characters, 32 or more,
+fails the check, so
 the list can only ever let digests through. See the
 [Jargon wordlist](cli.md#jargon-wordlist) for details.

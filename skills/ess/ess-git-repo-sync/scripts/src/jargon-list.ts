@@ -72,8 +72,9 @@ const toStrings = (value: unknown): string[] =>
     : [];
 
 // An allowed digest must look like one, so a word can never be allowed through
-// `digests`: 32 or more hex characters, the length of an MD5 and up.
-const DIGEST_ENTRY = /^[0-9a-f]{32,}$/i;
+// `digests`: whole bytes in hex, at least as many as an MD5.
+const MIN_DIGEST_BYTES = 16;
+const DIGEST_ENTRY = new RegExp(`^(?:[0-9a-f]{2}){${MIN_DIGEST_BYTES},}$`, "i");
 
 // Throws on an entry that is not a digest: a malformed wordlist must not
 // quietly change what the scan lets through.
@@ -81,7 +82,7 @@ function toDigests(value: unknown): string[] {
   return toStrings(value).map((entry) => {
     if (!DIGEST_ENTRY.test(entry)) {
       throw new Error(
-        `allow.digests entries must be hex digests of 32 or more characters; got '${entry}'.`,
+        `allow.digests entries must be hex digests of ${MIN_DIGEST_BYTES} or more bytes, two hex characters per byte; got '${entry}'.`,
       );
     }
     return entry.toLowerCase();

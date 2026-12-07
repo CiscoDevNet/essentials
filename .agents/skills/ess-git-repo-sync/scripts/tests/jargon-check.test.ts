@@ -58,14 +58,31 @@ describe("parseJargonOverrides", () => {
     assert.deepEqual(parseJargonOverrides({ allow: "docs/**" }).allow, { paths: [], text: [], digests: [] });
   });
 
-  for (const entry of ["cafe", "codename", "0".repeat(31), `${"0".repeat(32)}g`, `sha256:${"0".repeat(64)}`]) {
+  for (const entry of [
+    "cafe",
+    "codename",
+    "0".repeat(30),
+    "0".repeat(31),
+    "0".repeat(33),
+    `${"0".repeat(32)}g`,
+    `sha256:${"0".repeat(64)}`,
+  ]) {
     it(`rejects an allowed digest that is not one: ${entry}`, () => {
       assert.throws(
         () => parseJargonOverrides({ terms: ["codename"], allow: { digests: [entry] } }),
-        /allow\.digests entries must be hex digests of 32 or more characters/,
+        /allow\.digests entries must be hex digests of 16 or more bytes/,
       );
     });
   }
+
+  it("accepts whole-byte digests of 16 bytes and up", () => {
+    const digests = ["A".repeat(32), "0".repeat(34), "0".repeat(64)];
+    assert.deepEqual(parseJargonOverrides({ allow: { digests } }).allow.digests, [
+      "a".repeat(32),
+      "0".repeat(34),
+      "0".repeat(64),
+    ]);
+  });
 });
 
 describe("isAllowedPath", () => {

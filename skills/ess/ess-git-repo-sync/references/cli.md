@@ -191,8 +191,9 @@ masked automatically, by every command and the hooks:
   `uv.lock` download URLs.
 
 List any other digest that trips the check in `allow.digests`. Each entry must be
-32 or more hex characters, in any case, or the file is an error, so a word can never
-be allowed through this list. An allowed digest is masked only where it stands as a
+16 or more whole bytes in hex, in any case: an even number of hex characters, 32 or
+more. Anything else makes the file an error, so a word can never be allowed through
+this list. An allowed digest is masked only where it stands as a
 whole hex token: a longer digest that contains it, and every word around it, are
 still checked.
 
