@@ -10,6 +10,7 @@ export interface RunScannersOptions {
   jargonSeverity: Severity;
   jargonTerms: readonly string[];
   jargonAllowText?: readonly string[];
+  jargonAllowDigests?: readonly string[];
   // The wordlist file at rootPath is skipped: it lists the very terms the
   // jargon scanner looks for, and it is never published.
   jargonFile?: string;
@@ -22,6 +23,7 @@ export async function runScanners({
   jargonSeverity,
   jargonTerms,
   jargonAllowText = [],
+  jargonAllowDigests = [],
   jargonFile = DEFAULT_JARGON_FILE,
   skipTrufflehog,
   skipSecretlint,
@@ -50,6 +52,7 @@ export async function runScanners({
     severity: jargonSeverity,
     terms: jargonTerms,
     allowText: jargonAllowText,
+    allowDigests: jargonAllowDigests,
     skipRootFiles,
   }));
   tasks.push(scanPii(rootPath, { severity: "critical", skipRootFiles }));

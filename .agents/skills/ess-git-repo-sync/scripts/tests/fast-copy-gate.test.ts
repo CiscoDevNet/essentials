@@ -38,6 +38,7 @@ function inputs(overrides: Partial<RunSyncSessionInputs> = {}): RunSyncSessionIn
     adversarialReview: true,
     jargonTerms: ["codename"],
     jargonAllowText: [],
+    jargonAllowDigests: [],
     jargonFile: "jargon.json",
     fastCopy: true,
     ...overrides,

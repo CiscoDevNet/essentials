@@ -228,20 +228,27 @@ export async function stageDryRunPlan(options: SyncOptions, real: SyncPlan): Pro
 interface SyncJargon {
   terms: string[];
   allowText: string[];
+  allowDigests: string[];
 }
 
-// Terms and allowed text from the jargon file at the source repo root, the
-// source item (the original tool in extract mode), and the target repo root.
-// They apply to every scan of the run and are injected into the agent prompts.
+// Terms, allowed text, and allowed digests from the jargon file at the source
+// repo root, the source item (the original tool in extract mode), and the
+// target repo root. They apply to every scan of the run; the terms and allowed
+// text are also injected into the agent prompts.
 async function loadSyncJargon(plan: SyncPlan, jargonFile: string): Promise<SyncJargon> {
   const loaded = await loadJargonTerms(
     [plan.sourceRepoRoot, plan.wrapperPkgAbs ?? plan.sourceAbs, plan.targetRepoAbs],
     jargonFile,
   );
   const terms = requireJargonTerms(loaded, jargonFile);
-  const allowed = loaded.allowText.length > 0 ? `, ${loaded.allowText.length} allowed text(s)` : "";
-  console.log(style.dim(`[jargon] ${terms.length} term(s)${allowed} from ${loaded.readPaths.join(", ")}`));
-  return { terms, allowText: loaded.allowText };
+  const allowedText = loaded.allowText.length > 0 ? `, ${loaded.allowText.length} allowed text(s)` : "";
+  const allowedDigests = loaded.allowDigests.length > 0
+    ? `, ${loaded.allowDigests.length} allowed digest(s)`
+    : "";
+  console.log(
+    style.dim(`[jargon] ${terms.length} term(s)${allowedText}${allowedDigests} from ${loaded.readPaths.join(", ")}`),
+  );
+  return { terms, allowText: loaded.allowText, allowDigests: loaded.allowDigests };
 }
 
 export async function runSyncCommand(
@@ -277,7 +284,11 @@ export async function runSyncCommand(
     );
   }
 
-  const { terms: jargonTerms, allowText: jargonAllowText } = await loadSyncJargon(realPlan, options.jargonFile);
+  const {
+    terms: jargonTerms,
+    allowText: jargonAllowText,
+    allowDigests: jargonAllowDigests,
+  } = await loadSyncJargon(realPlan, options.jargonFile);
 
   let sourceScan: ScanReport | null = null;
   if (options.sourceScan) {
@@ -290,6 +301,7 @@ export async function runSyncCommand(
       jargonSeverity: "warning",
       jargonTerms,
       jargonAllowText,
+      jargonAllowDigests,
       jargonFile: options.jargonFile,
     });
     console.log(
@@ -337,7 +349,16 @@ export async function runSyncCommand(
   }
 
   const plan = outcome === "dry-run" ? await stageDryRunPlan(options, realPlan) : realPlan;
-  return runSession({ apiKey, models, plan, sourceScan, jargonTerms, jargonAllowText, options });
+  return runSession({
+    apiKey,
+    models,
+    plan,
+    sourceScan,
+    jargonTerms,
+    jargonAllowText,
+    jargonAllowDigests,
+    options,
+  });
 }
 
 interface RunSessionInputs {
@@ -347,6 +368,7 @@ interface RunSessionInputs {
   sourceScan: ScanReport | null;
   jargonTerms: string[];
   jargonAllowText: string[];
+  jargonAllowDigests: string[];
   options: SyncOptions;
 }
 
@@ -357,6 +379,7 @@ async function runSession({
   sourceScan,
   jargonTerms,
   jargonAllowText,
+  jargonAllowDigests,
   options,
 }: RunSessionInputs): Promise<number> {
   try {
@@ -370,6 +393,7 @@ async function runSession({
       adversarialReview: options.adversarialReview,
       jargonTerms,
       jargonAllowText,
+      jargonAllowDigests,
       jargonFile: options.jargonFile,
       fastCopy: options.fastCopy,
     });

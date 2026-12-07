@@ -159,7 +159,8 @@ is a flat array, or an object:
   "terms": ["internal-codename", "*.internal.example.com"],
   "allow": {
     "paths": ["docs/history/**"],
-    "text": ["status.internal.example.com"]
+    "text": ["status.internal.example.com"],
+    "digests": ["9f2c00b1cafe0e4d8a7316c5b2e94f07d1a3c8e5"]
   }
 }
 ```
@@ -180,6 +181,20 @@ before matching: list a public name that contains a term, such as an org name in
 a repo URL, and a term elsewhere on the line is still caught. Every command
 honors them, and `sync` lists them for the agent and the reviewer. `allow.paths`
 is read only by the git hooks ([hooks.md](hooks.md)).
+
+A hex digest spells a short term by chance when the term uses only the letters
+a-f, such as `cafe`: between digits, it reads as a whole word. Two digest forms are
+masked automatically, by every command and the hooks:
+
+- `sha256:` followed by 64 hex characters, as in lock-file `hash` fields.
+- The 60-hex part of a PyPI file path, `/packages/<2 hex>/<2 hex>/<60 hex>/`, as in
+  `uv.lock` download URLs.
+
+List any other digest that trips the check in `allow.digests`. Each entry must be
+32 or more hex characters, in any case, or the file is an error, so a word can never
+be allowed through this list. An allowed digest is masked only where it stands as a
+whole hex token: a longer digest that contains it, and every word around it, are
+still checked.
 
 Where each command looks, merging the terms it finds:
 
