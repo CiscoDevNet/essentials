@@ -14,6 +14,7 @@ dev = [
     "pre-commit>=4.0.1",
     "pylint>=3.1.0",
     "perflint>=0.8.1",
+    "commitizen>=4.13.9",
 ]
 
 [tool.uv.workspace]
@@ -44,6 +45,10 @@ members = [
     # for a member.
     "skills/ess/ess-postgres-provision/scripts",
 ]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+message_length_limit = 50
 
 [tool.ruff]
 exclude = ["**/migrations/**", "**/tmp/**"]

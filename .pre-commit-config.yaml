@@ -79,6 +79,12 @@ repos:
         language: script
         stages: [commit-msg]
         pass_filenames: true
+      - id: commitizen
+        name: commitizen (conventional commits, 50 chars)
+        entry: uv run cz check --allow-abort -l 50 --commit-msg-file
+        language: system
+        stages: [commit-msg]
+        pass_filenames: true
       - id: jargon-commit-msg
         name: jargon (commit message)
         entry: node skills/ess/ess-git-repo-sync/scripts/src/jargon-check.ts --message-file
