@@ -25,8 +25,15 @@ dependencies:
     - path: ./skills/ess/ess-my-groups
     - path: ./skills/ess/ess-passwords
     - path: ./skills/ess/ess-postgres-provision
+    - path: ./skills/ess/ess-cli-audit
+    - path: ./skills/ess/ess-dev-clean
+    - path: ./skills/ess/ess-get-messages
     - path: ./instructions/ess/ess-agent-skills.instructions.md
     - path: ./instructions/ess/ess-apm-sources.instructions.md
+    - path: ./instructions/ess/ess-cli-input-and-help.instructions.md
+    - path: ./instructions/ess/ess-cli-json-output.instructions.md
+    - path: ./instructions/ess/ess-cli-streams.instructions.md
+    - path: ./instructions/ess/ess-cli-time.instructions.md
     - path: ./instructions/ess/ess-cli-write-safety.instructions.md
     - path: ./instructions/ess/ess-docs-example-urls.instructions.md
     - path: ./instructions/ess/ess-dockerfile-runtime-copy.instructions.md

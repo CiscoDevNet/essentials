@@ -1,0 +1,37 @@
+[project]
+name = "ess-dev-clean"
+version = "0.1.0"
+description = "Free disk space by removing regenerable development artifacts and tool caches"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "click>=8.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+ess-dev-clean = "ess_dev_clean.__main__:main"
+
+# The skill installs a uv tool build of this directory, which by default is
+# rebuilt only when pyproject.toml changes; an updated skill would run stale code.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
+[tool.hatch.build]
+exclude = ["**/test_*.py", "**/conftest.py"]
+
+# pytest would otherwise write .pytest_cache here, inside the skill, where
+# the skill installer copies it.
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ess_dev_clean"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"

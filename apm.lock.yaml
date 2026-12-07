@@ -25,6 +25,66 @@ dependencies:
   source: local
   local_path: ./instructions/ess/ess-apm-sources.instructions.md
   content_hash: sha256:1be246f7d8d26d4552918224c6ca81dcb95889e5de379d98da91c984e8363d0d
+- repo_url: _local/ess-cli-audit
+  name: ess-cli-audit
+  version: unknown
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/ess-cli-audit
+  - .agents/skills/ess-cli-audit/LICENSE
+  - .agents/skills/ess-cli-audit/SKILL.md
+  - .agents/skills/ess-cli-audit/references/checklist.md
+  deployed_file_hashes:
+    .agents/skills/ess-cli-audit/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/ess-cli-audit/SKILL.md: sha256:6391b56c7df6e23c5c189ec2e21c08c075d4f746bf2935af4bc78e76a8a544b0
+    .agents/skills/ess-cli-audit/references/checklist.md: sha256:d062613ada8878bf5ec8aa9cc95c43367f091d2c70fb1c73b8f86cfbcbfd981f
+  source: local
+  local_path: ./skills/ess/ess-cli-audit
+  content_hash: sha256:e2b7a24fa2ef2c44ed90358bc3bb492ff000c132810e6598b4bdf4cb8d27f247
+- repo_url: _local/ess-cli-input-and-help.instructions.md
+  name: ess-cli-input-and-help.instructions.md
+  version: 1.0.0
+  package_type: apm_package
+  deployed_files:
+  - .cursor/rules/ess-cli-input-and-help.mdc
+  deployed_file_hashes:
+    .cursor/rules/ess-cli-input-and-help.mdc: sha256:55e0827a669b8df3f30d89db46b16e66d86237255f153b95e0717c38274d2dba
+  source: local
+  local_path: ./instructions/ess/ess-cli-input-and-help.instructions.md
+  content_hash: sha256:1d235d7707ced9d336925e531c78882af1e5f23f5f5743f59a7679c062f214e4
+- repo_url: _local/ess-cli-json-output.instructions.md
+  name: ess-cli-json-output.instructions.md
+  version: 1.0.0
+  package_type: apm_package
+  deployed_files:
+  - .cursor/rules/ess-cli-json-output.mdc
+  deployed_file_hashes:
+    .cursor/rules/ess-cli-json-output.mdc: sha256:365d0b1136f80e57119daaec2de1ea75bb218b91192e06397d36c9de4b9cd19f
+  source: local
+  local_path: ./instructions/ess/ess-cli-json-output.instructions.md
+  content_hash: sha256:a8a6396a37170ca897c64aeea1cab2daf13aaf683bae4624c4f02f2715a5c397
+- repo_url: _local/ess-cli-streams.instructions.md
+  name: ess-cli-streams.instructions.md
+  version: 1.0.0
+  package_type: apm_package
+  deployed_files:
+  - .cursor/rules/ess-cli-streams.mdc
+  deployed_file_hashes:
+    .cursor/rules/ess-cli-streams.mdc: sha256:b1946fb44645aa13761ce1be532e60bc735813427d1ca095efc7369d851460f5
+  source: local
+  local_path: ./instructions/ess/ess-cli-streams.instructions.md
+  content_hash: sha256:b8b339a2261b45f43cd161ac415322dabc85ee96e908f6f415311a2ad2f784d2
+- repo_url: _local/ess-cli-time.instructions.md
+  name: ess-cli-time.instructions.md
+  version: 1.0.0
+  package_type: apm_package
+  deployed_files:
+  - .cursor/rules/ess-cli-time.mdc
+  deployed_file_hashes:
+    .cursor/rules/ess-cli-time.mdc: sha256:525d2ae2b27704cdf0c81df0f0b2b859abb0c8929270ce3a13e76e5d4da56f09
+  source: local
+  local_path: ./instructions/ess/ess-cli-time.instructions.md
+  content_hash: sha256:7bd349d97fa465f68f3bbff553543502d2384db131d05b9000d0d3d57a5bbab7
 - repo_url: _local/ess-cli-write-safety.instructions.md
   name: ess-cli-write-safety.instructions.md
   version: 1.0.0
@@ -36,6 +96,52 @@ dependencies:
   source: local
   local_path: ./instructions/ess/ess-cli-write-safety.instructions.md
   content_hash: sha256:7bc6443bebd2d56b391a967ca9dd10adbcbb95f3d70c9483a4b86259157d07fe
+- repo_url: _local/ess-dev-clean
+  name: ess-dev-clean
+  version: unknown
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/ess-dev-clean
+  - .agents/skills/ess-dev-clean/LICENSE
+  - .agents/skills/ess-dev-clean/SKILL.md
+  - .agents/skills/ess-dev-clean/references/cli.md
+  - .agents/skills/ess-dev-clean/scripts/pyproject.toml
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/__init__.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/__main__.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/actions.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/cleaners.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/conftest.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/exceptions.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/output.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/scan.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_actions.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_cleaners.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_main.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_scan.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_times.py
+  - .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/times.py
+  deployed_file_hashes:
+    .agents/skills/ess-dev-clean/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/ess-dev-clean/SKILL.md: sha256:28fdd4a1dcf3ca0b4e986eeaa15521d0bc6544a66ea870ba5569262bc0acaf51
+    .agents/skills/ess-dev-clean/references/cli.md: sha256:61660749c566d4021e49705ae94381285602fc890838c806436adaa94d17fcbb
+    .agents/skills/ess-dev-clean/scripts/pyproject.toml: sha256:21b81b236ed36aae05ce04dcfe6cfd3d0564d82ed5359ea587ffbc76fc607af2
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/__init__.py: sha256:135b61e3c4073e9dc4bea1974b0a15d1a6191b01ed09c7b93f3de67ca276350a
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/__main__.py: sha256:b8ef6327f9b0dc06332aca8d69e1661887bc8350f6b706d3a52cd67cf7c5cec4
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/actions.py: sha256:b5bb5b57e696762083d8bf8c536b34cb96e146e5541440e185344c7fc8fdc7f5
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/cleaners.py: sha256:3746e9bb869c5af2f0e44309359a346d4def96c40f07359e645c5c1c8ac72e4d
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/conftest.py: sha256:2656d24f240925f5a1a6035857cd9d18d7b38b873f6a78740cbd5a075ea6dd6e
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/exceptions.py: sha256:59d79536247eccc83b1bcc6f61cc2a6a33e43cac9e7b7c7314ec552e91696caf
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/output.py: sha256:0ba1165bc1b90e81206f01864239f77eb738c0bb27e6c4bbaa8336a6bf5b86dd
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/scan.py: sha256:d4c3af405ae8aecf4d48adc0f90012a3122564381592fad6d93bad0253f60b4d
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_actions.py: sha256:dbd8785c1e85d7e3fe00253ef534441cfdc150eae158a67143529e706b7f55b9
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_cleaners.py: sha256:b0f009ce745c6237a0b7cb7f162dbb320604b01095af4934a6eac3aaa5885da0
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_main.py: sha256:024f96be192be7368612e899dcba9c0f6ceeb388c5105a4c4677ef433a938672
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_scan.py: sha256:e65636f7f61cbf388ae3a8c3dfc8fce7dbf7e663fd6280969db2d854ea03a749
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_times.py: sha256:f889fb9e2c98744f630e5d45628c185c50c472041757cf48ac841f878c769043
+    .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/times.py: sha256:71c8082c9b6d3d6021f84c885425292d93d0fa32a3041e357cc6cfd5ebdd67c3
+  source: local
+  local_path: ./skills/ess/ess-dev-clean
+  content_hash: sha256:c68fda9608e037a28a7e18956d2c9faa983a4bad9d7eb93bc7c49aabefe95039
 - repo_url: _local/ess-django-docs
   name: ess-django-docs
   version: unknown
@@ -86,6 +192,28 @@ dependencies:
   source: local
   local_path: ./skills/ess/ess-env-credentials
   content_hash: sha256:56c342ec75c58cad0c111f46039d6a27ff9aacdf0bd59d0300ce0128f4e231db
+- repo_url: _local/ess-get-messages
+  name: ess-get-messages
+  version: unknown
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/ess-get-messages
+  - .agents/skills/ess-get-messages/LICENSE
+  - .agents/skills/ess-get-messages/SKILL.md
+  - .agents/skills/ess-get-messages/references/auth-outlook.md
+  - .agents/skills/ess-get-messages/references/output-format.md
+  - .agents/skills/ess-get-messages/scripts/summarize.py
+  - .agents/skills/ess-get-messages/scripts/test_summarize.py
+  deployed_file_hashes:
+    .agents/skills/ess-get-messages/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .agents/skills/ess-get-messages/SKILL.md: sha256:127f410d9fe8124637252ac08ac9eee4dc3b341bddd10c834a91af627bd30ee6
+    .agents/skills/ess-get-messages/references/auth-outlook.md: sha256:d4972c799f4fdb3d676e6cb55396b6a06b01572c548917f3d7da838e0e3c9074
+    .agents/skills/ess-get-messages/references/output-format.md: sha256:a5a4e0de1b39ce11b11c99c5b36e1755598fee729f3a21d5663d73d09b8ed165
+    .agents/skills/ess-get-messages/scripts/summarize.py: sha256:64e7fb0a80d2f6c9a7cdc145346ffef5a8bf1733daf88e0b702f13bfaeda827a
+    .agents/skills/ess-get-messages/scripts/test_summarize.py: sha256:8005fbf151c31928e9f4862eb45400e097bfbe06c6e4520addbabcf0732c6a48
+  source: local
+  local_path: ./skills/ess/ess-get-messages
+  content_hash: sha256:72c6b79cbaf1782a84fee6ac8f61fe3e7b83ed57c0d32c1ecfd63099a0881b78
 - repo_url: _local/ess-gh-copilot-review
   name: ess-gh-copilot-review
   version: unknown
@@ -744,6 +872,213 @@ dependencies:
 deployments:
 - kind: project-relative
   target: cursor
+  value: .agents/skills/ess-cli-audit
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-cli-audit
+  active_owner: ./skills/ess/ess-cli-audit
+  content_hash: null
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-cli-audit/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-cli-audit
+  active_owner: ./skills/ess/ess-cli-audit
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-cli-audit/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-cli-audit
+  active_owner: ./skills/ess/ess-cli-audit
+  content_hash: sha256:6391b56c7df6e23c5c189ec2e21c08c075d4f746bf2935af4bc78e76a8a544b0
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-cli-audit/references/checklist.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-cli-audit
+  active_owner: ./skills/ess/ess-cli-audit
+  content_hash: sha256:d062613ada8878bf5ec8aa9cc95c43367f091d2c70fb1c73b8f86cfbcbfd981f
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: null
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:28fdd4a1dcf3ca0b4e986eeaa15521d0bc6544a66ea870ba5569262bc0acaf51
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/references/cli.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:61660749c566d4021e49705ae94381285602fc890838c806436adaa94d17fcbb
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/pyproject.toml
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:21b81b236ed36aae05ce04dcfe6cfd3d0564d82ed5359ea587ffbc76fc607af2
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/__init__.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:135b61e3c4073e9dc4bea1974b0a15d1a6191b01ed09c7b93f3de67ca276350a
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/__main__.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:b8ef6327f9b0dc06332aca8d69e1661887bc8350f6b706d3a52cd67cf7c5cec4
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/actions.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:b5bb5b57e696762083d8bf8c536b34cb96e146e5541440e185344c7fc8fdc7f5
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/cleaners.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:3746e9bb869c5af2f0e44309359a346d4def96c40f07359e645c5c1c8ac72e4d
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/conftest.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:2656d24f240925f5a1a6035857cd9d18d7b38b873f6a78740cbd5a075ea6dd6e
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/exceptions.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:59d79536247eccc83b1bcc6f61cc2a6a33e43cac9e7b7c7314ec552e91696caf
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/output.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:0ba1165bc1b90e81206f01864239f77eb738c0bb27e6c4bbaa8336a6bf5b86dd
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/scan.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:d4c3af405ae8aecf4d48adc0f90012a3122564381592fad6d93bad0253f60b4d
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_actions.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:dbd8785c1e85d7e3fe00253ef534441cfdc150eae158a67143529e706b7f55b9
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_cleaners.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:b0f009ce745c6237a0b7cb7f162dbb320604b01095af4934a6eac3aaa5885da0
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_main.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:024f96be192be7368612e899dcba9c0f6ceeb388c5105a4c4677ef433a938672
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_scan.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:e65636f7f61cbf388ae3a8c3dfc8fce7dbf7e663fd6280969db2d854ea03a749
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/test_times.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:f889fb9e2c98744f630e5d45628c185c50c472041757cf48ac841f878c769043
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-dev-clean/scripts/src/ess_dev_clean/times.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-dev-clean
+  active_owner: ./skills/ess/ess-dev-clean
+  content_hash: sha256:71c8082c9b6d3d6021f84c885425292d93d0fa32a3041e357cc6cfd5ebdd67c3
+- kind: project-relative
+  target: cursor
   value: .agents/skills/ess-django-docs
   runtime: null
   scope: project
@@ -796,6 +1131,69 @@ deployments:
   - ./skills/ess/ess-env-credentials
   active_owner: ./skills/ess/ess-env-credentials
   content_hash: sha256:d5e8635b55a47a6432093c9a5665c2c202d0b7eca42fe8c993b3ba252c1de387
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: null
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: sha256:127f410d9fe8124637252ac08ac9eee4dc3b341bddd10c834a91af627bd30ee6
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages/references/auth-outlook.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: sha256:d4972c799f4fdb3d676e6cb55396b6a06b01572c548917f3d7da838e0e3c9074
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages/references/output-format.md
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: sha256:a5a4e0de1b39ce11b11c99c5b36e1755598fee729f3a21d5663d73d09b8ed165
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages/scripts/summarize.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: sha256:64e7fb0a80d2f6c9a7cdc145346ffef5a8bf1733daf88e0b702f13bfaeda827a
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-get-messages/scripts/test_summarize.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-get-messages
+  active_owner: ./skills/ess/ess-get-messages
+  content_hash: sha256:8005fbf151c31928e9f4862eb45400e097bfbe06c6e4520addbabcf0732c6a48
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-gh-copilot-review
@@ -2713,6 +3111,42 @@ deployments:
   - ./instructions/ess/ess-apm-sources.instructions.md
   active_owner: ./instructions/ess/ess-apm-sources.instructions.md
   content_hash: sha256:5b953a99f7000bb276d69b8d03b2a23aefcc97b236aad93a6deace571e5e5017
+- kind: project-relative
+  target: cursor
+  value: .cursor/rules/ess-cli-input-and-help.mdc
+  runtime: null
+  scope: project
+  owners:
+  - ./instructions/ess/ess-cli-input-and-help.instructions.md
+  active_owner: ./instructions/ess/ess-cli-input-and-help.instructions.md
+  content_hash: sha256:55e0827a669b8df3f30d89db46b16e66d86237255f153b95e0717c38274d2dba
+- kind: project-relative
+  target: cursor
+  value: .cursor/rules/ess-cli-json-output.mdc
+  runtime: null
+  scope: project
+  owners:
+  - ./instructions/ess/ess-cli-json-output.instructions.md
+  active_owner: ./instructions/ess/ess-cli-json-output.instructions.md
+  content_hash: sha256:365d0b1136f80e57119daaec2de1ea75bb218b91192e06397d36c9de4b9cd19f
+- kind: project-relative
+  target: cursor
+  value: .cursor/rules/ess-cli-streams.mdc
+  runtime: null
+  scope: project
+  owners:
+  - ./instructions/ess/ess-cli-streams.instructions.md
+  active_owner: ./instructions/ess/ess-cli-streams.instructions.md
+  content_hash: sha256:b1946fb44645aa13761ce1be532e60bc735813427d1ca095efc7369d851460f5
+- kind: project-relative
+  target: cursor
+  value: .cursor/rules/ess-cli-time.mdc
+  runtime: null
+  scope: project
+  owners:
+  - ./instructions/ess/ess-cli-time.instructions.md
+  active_owner: ./instructions/ess/ess-cli-time.instructions.md
+  content_hash: sha256:525d2ae2b27704cdf0c81df0f0b2b859abb0c8929270ce3a13e76e5d4da56f09
 - kind: project-relative
   target: cursor
   value: .cursor/rules/ess-cli-write-safety.mdc
