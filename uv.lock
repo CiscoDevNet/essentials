@@ -10,6 +10,7 @@ members = [
     "ess-aws-bedrock",
     "ess-browser",
     "ess-cli",
+    "ess-dev-clean",
     "ess-dirs",
     "ess-hello-jwt-auth-code",
     "ess-langsmith-client",
@@ -713,6 +714,25 @@ dev = [{ name = "pytest", specifier = ">=8.0" }]
 name = "ess-cli"
 version = "0.1.0"
 source = { editable = "packages/python/ess-cli" }
+dependencies = [
+    { name = "click" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "click", specifier = ">=8.1" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
+
+[[package]]
+name = "ess-dev-clean"
+version = "0.1.0"
+source = { editable = "skills/ess/ess-dev-clean/scripts" }
 dependencies = [
     { name = "click" },
 ]

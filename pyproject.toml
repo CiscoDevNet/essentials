@@ -44,6 +44,7 @@ members = [
     # skills that install beside it reference it by path, which uv refuses
     # for a member.
     "skills/ess/ess-postgres-provision/scripts",
+    "skills/ess/ess-dev-clean/scripts",
 ]
 
 [tool.commitizen]
