@@ -3,13 +3,28 @@
 from __future__ import annotations
 
 import os
-from itertools import islice
+from collections.abc import Iterable
+from datetime import datetime, timezone
+from itertools import islice, takewhile
 
 from wxc_sdk import WebexSimpleApi
 
 
 class WebexAuthError(Exception):
     """Raised when Webex authentication fails."""
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _utc_iso(value: datetime) -> str:
+    return (
+        _as_utc(value)
+        .astimezone(timezone.utc)
+        .isoformat(timespec="auto")
+        .replace("+00:00", "Z")
+    )
 
 
 def _to_dict(obj: object, keys: list[str]) -> dict:
@@ -32,6 +47,7 @@ _TEAM_KEYS = ["id", "name", "description", "created"]
 _MESSAGE_KEYS = [
     "id",
     "room_id",
+    "parent_id",
     "person_id",
     "person_email",
     "text",
@@ -101,10 +117,33 @@ class WebexClient:
 
     # -- Messages --
 
-    def list_messages(self, room_id: str, *, max_results: int = 25) -> list[dict]:
-        """List recent messages in a room, newest first."""
-        msgs = islice(self._api.messages.list(room_id=room_id), max_results)
-        return [_to_dict(m, _MESSAGE_KEYS) for m in msgs]
+    def list_messages(
+        self,
+        room_id: str,
+        *,
+        max_results: int = 25,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[dict]:
+        """List recent messages in a room, newest first.
+
+        Args:
+            room_id: Room to read.
+            max_results: Maximum number of messages to return.
+            since: Only return messages created at or after this time. A naive
+                datetime is treated as UTC. The API has no "after" filter, so
+                pagination stops at the first older message instead.
+            until: Only return messages created before this time. A naive
+                datetime is treated as UTC.
+        """
+        kwargs: dict = {"room_id": room_id}
+        if until is not None:
+            kwargs["before"] = _as_utc(until)
+        msgs: Iterable = self._api.messages.list(**kwargs)
+        if since is not None:
+            cutoff = _as_utc(since)
+            msgs = takewhile(lambda m: m.created is None or m.created >= cutoff, msgs)
+        return [_to_dict(m, _MESSAGE_KEYS) for m in islice(msgs, max_results)]
 
     def get_message(self, message_id: str) -> dict:
         """Get a single message by ID."""
@@ -137,16 +176,24 @@ class WebexClient:
     def list_meetings(
         self,
         *,
-        from_: str | None = None,
-        to_: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
         max_results: int = 25,
     ) -> list[dict]:
-        """List meetings in a date range."""
+        """List meetings that start in a time range.
+
+        Args:
+            since: Only meetings starting at or after this time. A naive
+                datetime is treated as UTC.
+            until: Only meetings starting before this time. A naive datetime
+                is treated as UTC.
+            max_results: Maximum number of meetings to return.
+        """
         kwargs: dict = {}
-        if from_:
-            kwargs["from_"] = from_
-        if to_:
-            kwargs["to_"] = to_
+        if since is not None:
+            kwargs["from_"] = _utc_iso(since)
+        if until is not None:
+            kwargs["to_"] = _utc_iso(until)
         meetings = islice(self._api.meetings.list(**kwargs), max_results)
         return [_to_dict(m, _MEETING_KEYS) for m in meetings]
 

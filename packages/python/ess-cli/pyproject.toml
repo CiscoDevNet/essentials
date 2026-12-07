@@ -1,0 +1,23 @@
+[project]
+name = "ess-cli"
+version = "0.1.0"
+description = "Click helpers for pipe-friendly CLIs: JSON Lines output, JSON errors, exit codes, stdin targets, and write confirmation"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "click>=8.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ess_cli"]
+exclude = ["**/test_*.py"]

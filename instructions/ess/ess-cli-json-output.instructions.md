@@ -65,7 +65,8 @@ tool list | head -5                                # the first five records
 The JSON is a public interface. Other tools and agents depend on it.
 
 - `snake_case` keys.
-- Timestamps in ISO 8601 UTC (`2026-11-30T18:15:00Z`).
+- Timestamps in ISO 8601 UTC (`2026-11-30T18:15:00Z`). Durations as integers with the unit
+  in the key (`age_seconds`); see `ess-cli-time`.
 - IDs as strings, even when they look numeric.
 - A field with no value is `null`. Do not omit it, so every record of a type has the same
   keys.
