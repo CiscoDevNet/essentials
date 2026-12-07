@@ -55,7 +55,20 @@ message_length_limit = 50
 exclude = ["**/migrations/**", "**/tmp/**"]
 
 [tool.ruff.lint]
-select = ["E", "F", "B", "PERF", "C", "I", "N", "PL"]
+select = ["E", "F", "B", "PERF", "C", "I", "N", "PL", "PLR1702", "PLR0914"]
+preview = true
+# Turn on ONLY the named preview rules (PLR1702, PLR0914), not every preview
+# rule across E/F/B/PERF/C/I/N/PL -- otherwise the blast radius is huge.
+explicit-preview-rules = true
+
+[tool.ruff.lint.mccabe]
+# C901 complexity ceiling (Ruff's default, explicit for clarity).
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+# PLR1702 too-many-nested-blocks (default 5, explicit for clarity).
+# max-locals stays at the default 15 (PLR0914).
+max-nested-blocks = 5
 
 [tool.ruff.lint.per-file-ignores]
 # ess-passwords tests: inline word counts, length caps, and entropy floors are
@@ -64,6 +77,9 @@ select = ["E", "F", "B", "PERF", "C", "I", "N", "PL"]
 # ess-postgres-provision tests: exit codes, file modes, role counts, and server
 # versions are the values under test.
 "**/ess-postgres-provision/scripts/src/ess_postgres_provision/**/test_*.py" = ["PLR2004"]
+# Grandfathered when PLR0914 (too-many-locals) was enabled: delete the line when
+# the function is refactored, to turn enforcement on for the file.
+"tools/python/langsmith-hosting/src/langsmith_hosting/eks.py" = ["PLR0914"]  # TODO(matt): 24 locals
 
 [tool.bandit]
 exclude_dirs = [".venv", "venv", "node_modules", "__pycache__", ".git"]
