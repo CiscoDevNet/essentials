@@ -67,10 +67,12 @@ sign-in. Use it rather than `ess-outlook auth-status` or `ess-webex auth-status`
 check what a fetch will see: each command loads the `.env` next to its own package,
 so `ess-outlook` and `ess-messages` can hold different credentials.
 
-For a permanent fix, ask your identity team for a dedicated app registration: a
-single-tenant public client with delegated `Mail.ReadWrite` on Microsoft Graph and
-`http://localhost` as a redirect URI. Set its Application (client) ID and Directory
-(tenant) ID as `CLIENT_ID` and `TENANT_ID`.
+For a permanent fix, get a dedicated app registration: an application entry in your
+organization's Microsoft Entra ID that identifies this tool, and only this tool,
+when it signs in. Register it as a single-tenant public client with delegated
+`Mail.ReadWrite` on Microsoft Graph and `http://localhost` as a redirect URI. Set
+its Application (client) ID and Directory (tenant) ID as `CLIENT_ID` and
+`TENANT_ID`.
 
 ## Usage
 
