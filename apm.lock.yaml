@@ -506,10 +506,10 @@ dependencies:
   deployed_files:
   - .cursor/rules/ess-okf-docs.mdc
   deployed_file_hashes:
-    .cursor/rules/ess-okf-docs.mdc: sha256:2049193ea149789a8ecbc4f9c2c853310723cbf1c305001daa2efd020ed65c4c
+    .cursor/rules/ess-okf-docs.mdc: sha256:2c0e27ad4764539e14f7efe271c0db46dd69fb0a0816eb4ee63d6f07660b235f
   source: local
   local_path: ./instructions/ess/ess-okf-docs.instructions.md
-  content_hash: sha256:01f6e97a57a7bf49267f0912d63f915f774964123c11e430568f6c8db4ca54d5
+  content_hash: sha256:225426459d5945791eb42e9fe816dca7736392945b4f63aae0eb75caca34c4d4
 - repo_url: _local/ess-passwords
   name: ess-passwords
   version: unknown
@@ -3191,7 +3191,7 @@ deployments:
   owners:
   - ./instructions/ess/ess-okf-docs.instructions.md
   active_owner: ./instructions/ess/ess-okf-docs.instructions.md
-  content_hash: sha256:2049193ea149789a8ecbc4f9c2c853310723cbf1c305001daa2efd020ed65c4c
+  content_hash: sha256:2c0e27ad4764539e14f7efe271c0db46dd69fb0a0816eb4ee63d6f07660b235f
 - kind: project-relative
   target: cursor
   value: .cursor/rules/ess-playwright.mdc
