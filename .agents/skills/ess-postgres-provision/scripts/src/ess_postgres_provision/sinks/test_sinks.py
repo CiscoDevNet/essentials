@@ -274,3 +274,13 @@ def test_a_failed_file_keeps_its_checked_name_while_that_name_is_free(
     sink.check()
 
     assert sink.path == checked == tmp_path / "chosen.failed-20261119T120005Z-2.env"
+
+
+def test_a_note_is_commented_out_on_every_line() -> None:
+    noisy = replace(_CONTEXT, notes=("first\nVERIFY_NOTE=1\r#", ""))
+
+    lines = render_env(noisy, _SECRETS).splitlines()
+
+    assert "VERIFY_NOTE=1" not in lines
+    assert {"# first", "# VERIFY_NOTE=1", "# #", "# "} <= set(lines)
+    assert all(line.startswith(("#", "BILLING_")) for line in lines)

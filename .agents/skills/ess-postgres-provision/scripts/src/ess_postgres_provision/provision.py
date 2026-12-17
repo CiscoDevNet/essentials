@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import json
 import logging
-import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,10 +21,19 @@ from .connection import (
 from .credentials import Delivery, LiveFlag, role_secrets, run_and_deliver
 from .exceptions import ProvisioningError
 from .interrupts import interrupts_ignored
-from .naming import ROLE_KINDS, Names
-from .options import CreateOptions, VerifyOptions
+from .naming import Names
+from .options import CreateOptions, DeliveryOptions, VerifyOptions
 from .passwords import RolePassword, generate_role_passwords
-from .preflight import AdminFacts, acquire_lock, admin_facts, header, preflight_create
+from .preflight import (
+    AdminFacts,
+    acquire_lock,
+    admin_facts,
+    check_sinks,
+    header,
+    preflight_create,
+)
+from .recovery import recovery_command, role_flags
+from .scope import Scope
 from .sinks import (
     DeliveryReport,
     Outcome,
@@ -32,6 +41,7 @@ from .sinks import (
     build_failed_sinks,
     build_sinks,
     describe,
+    env_names,
 )
 from .sql import Phase, Statement, execute, render, run_phase
 from .sql.database import database_statements
@@ -56,56 +66,43 @@ class CreateResult:
     entropy_bits: float
 
 
-def recovery_command(
-    command: str, target: Target, names: Names, extra: Sequence[str] = ()
-) -> str:
-    """The exact command line to print for recovery, ending with `extra`."""
-    return shlex.join(
-        [
-            "ess-postgres-provision",
-            command,
-            names.base,
-            "--host",
-            target.host,
-            "--port",
-            str(target.port),
-            "--admin-user",
-            target.admin_user,
-            *extra,
-        ]
-    )
+def table_owner_flags(table_owners: Sequence[str]) -> list[str]:
+    """`--table-owner` per role."""
+    return [flag for owner in table_owners for flag in ("--table-owner", owner)]
 
 
 def create_phases(
     names: Names,
+    scope: Scope,
     admin: str,
-    passwords: Mapping[str, RolePassword],
-    run_id: str,
+    roles: Sequence[Statement],
     in_database: Sequence[Statement],
 ) -> list[Phase]:
     """Every statement `create` sends, grouped by connection, in order.
 
+    In a managed database the last phase gives the owner back to the admin;
+    an unmanaged database never grants the admin anything to give back.
+
     Args:
         names: The derived names.
+        scope: What the run acts on.
         admin: The provisioning role.
-        passwords: The generated password and verifier per role kind.
-        run_id: The run ID stamped into every marker.
+        roles: Connection 1's role transaction, from `role_statements`.
         in_database: Connection 2's statements, from `database_statements`.
     """
-    verifiers = {kind: password.verifier for kind, password in passwords.items()}
-    return [
-        Phase(
-            MAINTENANCE_DATABASE,
-            role_statements(names, verifiers, run_id, admin),
-            transaction=True,
-        ),
-        Phase(
-            MAINTENANCE_DATABASE,
-            [create_database_statement(names), *connect_statements(names, admin)],
-        ),
+    connect = connect_statements(names, scope, admin)
+    if not scope.database_exists:
+        connect = [create_database_statement(names), *connect]
+    phases = [
+        Phase(MAINTENANCE_DATABASE, roles, transaction=True),
+        Phase(MAINTENANCE_DATABASE, connect),
         Phase(names.database, in_database),
-        Phase(MAINTENANCE_DATABASE, [revoke_owner_from_admin(names, admin)]),
     ]
+    if scope.managed:
+        phases.append(
+            Phase(MAINTENANCE_DATABASE, [revoke_owner_from_admin(names, admin)])
+        )
+    return phases
 
 
 def create(
@@ -124,81 +121,163 @@ def create(
         DeliveryError: No sink received the credentials.
     """
     target = connector.target
-    context = SinkContext(
-        base=names.base,
-        host=target.host,
-        target=target.display,
-        run_id=uuid4().hex,
-        outcome=Outcome.CREATED,
-        timestamp=datetime.now(UTC),
-    )
-    delivery_options = options.delivery
-    sinks = build_sinks(
-        delivery_options.sink_names, delivery_options.sink_paths, context
-    )
-    failed_sinks = build_failed_sinks(
-        delivery_options.sink_names, delivery_options.sink_paths, context
-    )
-
     with connector.connect(MAINTENANCE_DATABASE) as maintenance:
         acquire_lock(maintenance, names)
         facts = admin_facts(maintenance, ssl_description(maintenance))
-        extensions = preflight_create(
-            maintenance, names, facts, options, [*sinks, *failed_sinks]
+        scope, extensions = preflight_create(
+            maintenance, connector, names, facts, options
         )
+        delivery = _create_delivery(target, names, scope, options.delivery)
         passwords = generate_role_passwords(
-            maintenance, names, ROLE_KINDS, delivery_options.digits
+            maintenance, names, scope.kinds, options.delivery.digits
         )
         phases = create_phases(
             names,
+            scope,
             facts.user,
-            passwords,
-            context.run_id,
-            database_statements(names, extensions, options.guards),
+            role_statements(
+                names,
+                scope,
+                {kind: password.verifier for kind, password in passwords.items()},
+                delivery.context.run_id,
+                facts.user,
+            ),
+            database_statements(names, scope, extensions, options.guards),
         )
-        ui.note(_create_header(target, facts, names, describe(sinks)))
+        ui.note(_create_header(target, facts, names, scope, describe(delivery.sinks)))
         if ui.dry_run:
             ui.echo(render(phases, names.owner, facts.user))
             return None
-        ui.confirm(
-            f"Create database {names.database}, schema {names.schema}, and four "
-            f"roles on {target.display}?"
-        )
+        ui.confirm(_confirmation(names, scope, target))
 
         checks: list[Check] = []
-        verify_options = VerifyOptions(options.extensions, options.guards.read_only)
+        verify_options = VerifyOptions(
+            options.extensions,
+            options.guards.read_only,
+            kinds=scope.kinds,
+            table_owners=scope.table_owners,
+        )
 
         def work(flag: LiveFlag) -> None:
-            _run_phases(connector, maintenance, phases, names.owner, flag)
-            checks.extend(_verify_new(connector, names, passwords, verify_options))
+            if scope.managed:
+                _run_phases(connector, maintenance, phases, names.owner, flag)
+            else:
+                _run_steps(connector, maintenance, phases, names.owner, flag)
+            checks.extend(
+                _verify_new(connector, names, scope, passwords, verify_options)
+            )
             ui.echo(render_table(checks))
             require_passed(checks)
 
         report = run_and_deliver(
             work,
             role_secrets(passwords, target, names, url_sslmode(maintenance, target)),
-            Delivery(
-                sinks=sinks,
-                failed_sinks=failed_sinks,
-                context=context,
-                recovery=(
-                    f"{recovery_command('teardown', target, names)}, then rerun create"
-                ),
-            ),
+            delivery,
         )
     entropy = min(password.entropy_bits for password in passwords.values())
     return CreateResult(report, checks, entropy)
 
 
+def _create_delivery(
+    target: Target, names: Names, scope: Scope, options: DeliveryOptions
+) -> Delivery:
+    """The checked sinks for this run: `created`, or `added` to an existing database."""
+    context = SinkContext(
+        base=names.base,
+        host=target.host,
+        target=target.display,
+        run_id=uuid4().hex,
+        outcome=Outcome.ADDED if scope.database_exists else Outcome.CREATED,
+        timestamp=datetime.now(UTC),
+        notes=_sink_notes(names, scope),
+    )
+    sinks = build_sinks(options.sink_names, options.sink_paths, context)
+    failed_sinks = build_failed_sinks(options.sink_names, options.sink_paths, context)
+    check_sinks([*sinks, *failed_sinks])
+    return Delivery(
+        sinks=sinks,
+        failed_sinks=failed_sinks,
+        context=context,
+        recovery=_create_recovery(target, names, scope),
+    )
+
+
+def _sink_notes(names: Names, scope: Scope) -> tuple[str, ...]:
+    """Tell an unmanaged migrations login which role to switch to.
+
+    The table owner comes from `--table-owner`, and a role name can hold
+    newlines, so it is quoted and escaped to keep the note on one line.
+    """
+    if scope.managed or "migrations" not in scope.kinds:
+        return ()
+    _, url_name = env_names(names.base, "migrations")
+    table_owner = json.dumps(scope.table_owners[0])
+    return (
+        f'{url_name}: set OPTIONS {{"assume_role": {table_owner}}} in '
+        "Django's DATABASES (or SET ROLE "
+        f"{table_owner} first); without it, migrations fail with permission denied.",
+    )
+
+
+def _create_recovery(target: Target, names: Names, scope: Scope) -> str:
+    """Undo a failed run: everything, or only the roles added to an existing database.
+
+    A managed migrations role comes off only with its database.
+    """
+    if not scope.database_exists or (scope.managed and "migrations" in scope.kinds):
+        return f"{recovery_command('teardown', target, names)}, then rerun create"
+    command = recovery_command("teardown", target, names, role_flags(scope.kinds))
+    return f"{command}, then rerun create"
+
+
 def _create_header(
-    target: Target, facts: AdminFacts, names: Names, destinations: str
+    target: Target, facts: AdminFacts, names: Names, scope: Scope, destinations: str
 ) -> str:
     return header(
         target,
         facts,
         names.base,
-        [("Will create:", ", ".join(names.roles)), ("Credentials to:", destinations)],
+        [
+            ("Will create:", _will_create(names, scope)),
+            ("Credentials to:", destinations),
+        ],
     )
+
+
+def _will_create(names: Names, scope: Scope) -> str:
+    """The roles, then the database and mode unless this is the default run.
+
+    For example: `myapp_reader in myapp (unmanaged; table owners: myapp_django)`.
+    """
+    roles = ", ".join(names.roles_of(scope.kinds))
+    if scope.everything:
+        return roles
+    if not scope.database_exists:
+        detail = "new database"
+    elif scope.managed:
+        detail = "managed"
+    else:
+        parts = ["unmanaged"]
+        if names.schema_name is not None:
+            parts.append(f"schema {names.schema}")
+        parts.append(f"table owners: {', '.join(scope.table_owners)}")
+        detail = "; ".join(parts)
+    return f"{roles} in {names.database} ({detail})"
+
+
+def _confirmation(names: Names, scope: Scope, target: Target) -> str:
+    if scope.everything:
+        return (
+            f"Create database {names.database}, schema {names.schema}, and four "
+            f"roles on {target.display}?"
+        )
+    roles = ", ".join(names.roles_of(scope.kinds))
+    if not scope.database_exists:
+        return (
+            f"Create database {names.database}, schema {names.schema}, and {roles} "
+            f"on {target.display}?"
+        )
+    return f"Add {roles} to {names.database} on {target.display}?"
 
 
 def _run_phases(
@@ -269,11 +348,12 @@ def _run_steps(
 def _verify_new(
     connector: Connector,
     names: Names,
+    scope: Scope,
     passwords: Mapping[str, RolePassword],
     options: VerifyOptions,
 ) -> list[Check]:
     with connector.connect(names.database) as conn:
-        checks = verify_catalog(conn, names, options)
+        checks = verify_catalog(conn, names, scope, options)
     plaintext = {kind: password.password for kind, password in passwords.items()}
     checks.extend(verify_logins(connector, names, plaintext, options))
     return checks

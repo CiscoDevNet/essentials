@@ -67,10 +67,50 @@ ROLE_SETTINGS = (
 )
 
 ROLE_DEPENDENCIES = (
-    "SELECT r.rolname, s.dbid, s.classid::regclass::text AS class_name, s.objid "
-    "FROM pg_shdepend s JOIN pg_roles r ON r.oid = s.refobjid "
+    "SELECT r.rolname, s.dbid, s.classid::regclass::text AS class_name, s.objid, "
+    "s.deptype FROM pg_shdepend s JOIN pg_roles r ON r.oid = s.refobjid "
     "WHERE s.refclassid = 'pg_authid'::regclass AND s.deptype <> 'p' "
     "AND r.rolname = ANY(%(roles)s)"
+)
+
+ROLE_ACCESS = (
+    "SELECT r.rolname, r.rolsuper, "
+    "pg_has_role(current_user, r.oid, 'SET') AS can_set, "
+    "pg_has_role(current_user, r.oid, 'MEMBER WITH ADMIN OPTION') AS can_admin "
+    "FROM pg_roles r WHERE r.rolname = ANY(%(roles)s)"
+)
+
+# `can_set`: the role can SET ROLE there, since SET follows only SET grants.
+# Otherwise it holds the role's privileges. ADMIN OPTION lets it grant the
+# role to itself, so it can SET there too.
+SUPERUSER_REACH = (
+    "WITH RECURSIVE reach(oid, can_set) AS ("
+    "SELECT oid, true FROM pg_roles WHERE rolname = %(role)s "
+    "UNION SELECT am.roleid, (r.can_set AND am.set_option) OR am.admin_option "
+    "FROM reach r JOIN pg_auth_members am ON am.member = r.oid "
+    "WHERE (r.can_set AND am.set_option) OR am.inherit_option OR am.admin_option"
+    ") SELECT DISTINCT g.rolname FROM reach JOIN pg_roles g ON g.oid = reach.oid "
+    "WHERE g.rolsuper OR g.rolname = ANY(%(equivalents)s) ORDER BY g.rolname"
+)
+
+DATABASE_GRANTORS = (
+    "SELECT DISTINCT pg_get_userbyid(a.grantor) AS grantor FROM pg_database d "
+    "CROSS JOIN LATERAL aclexplode(d.datacl) a WHERE d.datname = %(database)s "
+    "AND a.grantee = (SELECT oid FROM pg_roles WHERE rolname = %(role)s) "
+    "ORDER BY grantor"
+)
+
+ROLE_CAN_SET = "SELECT pg_has_role(%(member)s, %(role)s, 'SET') AS can_set"
+
+CONNECT_GRANTEES = (
+    "SELECT DISTINCT pg_get_userbyid(a.grantee) AS rolname FROM pg_database d "
+    "CROSS JOIN LATERAL aclexplode(d.datacl) a WHERE d.datname = %(database)s "
+    "AND a.privilege_type = 'CONNECT' "
+    "AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname = ANY(%(roles)s))"
+)
+
+DATABASE_PRIVILEGE = (
+    "SELECT has_database_privilege(%(role)s, %(database)s, 'CONNECT') AS held"
 )
 
 # === Extensions ===
@@ -112,13 +152,71 @@ DEFAULT_PRIVILEGES = (
     "WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = %(role)s)"
 )
 
-TABLE_PRIVILEGES = (
-    "SELECT c.oid::regclass::text AS relation, "
-    "has_table_privilege(%(reader)s, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') "
-    "AS reader_writes, "
-    "has_table_privilege(%(app)s, c.oid, 'TRUNCATE') AS app_truncates "
+SCHEMA_OBJECTS = (
+    "SELECT pg_get_userbyid(o.owner) AS owner, o.kind, o.name, o.arguments FROM ("
+    "SELECT 'pg_class'::regclass AS classid, c.oid, c.relowner AS owner, "
+    "CASE WHEN c.relkind = 'S' THEN 'sequence' ELSE 'table' END AS kind, "
+    "c.relname::text AS name, NULL::text AS arguments "
     "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-    "WHERE n.nspname = %(schema)s AND c.relkind = ANY(%(relkinds)s)"
+    "WHERE n.nspname = %(schema)s AND c.relkind = ANY(%(relkinds)s) "
+    "UNION ALL SELECT 'pg_proc'::regclass, p.oid, p.proowner, "
+    "CASE WHEN p.prokind = 'p' THEN 'procedure' ELSE 'function' END, "
+    "p.proname::text, pg_get_function_identity_arguments(p.oid) FROM pg_proc p "
+    "JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = %(schema)s"
+    ") o WHERE NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = o.classid "
+    "AND d.objid = o.oid AND d.deptype = 'e') ORDER BY owner, kind, name"
+)
+
+# A column grant is recorded against its table, with the column number as
+# `objsubid`; it is listed as its own `column` row, with the column's grantors.
+ROLE_GRANTED_OBJECTS = (
+    "SELECT CASE WHEN s.objsubid = 0 THEN o.kind ELSE 'column' END AS kind, "
+    "o.schema_name, o.name, o.arguments, t.attname::text AS column_name, "
+    "pg_get_userbyid(o.owner) AS owner, "
+    "ARRAY(SELECT DISTINCT pg_get_userbyid(a.grantor) FROM aclexplode("
+    "CASE WHEN s.objsubid = 0 THEN o.acl ELSE t.attacl END) a "
+    "WHERE a.grantee = s.refobjid ORDER BY 1) AS grantors FROM ("
+    "SELECT 'pg_class'::regclass AS classid, c.oid, "
+    "CASE WHEN c.relkind = 'S' THEN 'sequence' ELSE 'table' END AS kind, "
+    "n.nspname::text AS schema_name, c.relname::text AS name, "
+    "NULL::text AS arguments, c.relowner AS owner, c.relacl AS acl FROM pg_class c "
+    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "UNION ALL SELECT 'pg_proc'::regclass, p.oid, "
+    "CASE WHEN p.prokind = 'p' THEN 'procedure' ELSE 'function' END, "
+    "n.nspname::text, p.proname::text, pg_get_function_identity_arguments(p.oid), "
+    "p.proowner, p.proacl FROM pg_proc p "
+    "JOIN pg_namespace n ON n.oid = p.pronamespace "
+    "UNION ALL SELECT 'pg_namespace'::regclass, n.oid, 'schema', n.nspname::text, "
+    "n.nspname::text, NULL, n.nspowner, n.nspacl FROM pg_namespace n "
+    "UNION ALL SELECT 'pg_default_acl'::regclass, d.oid, 'default', "
+    "n.nspname::text, d.defaclobjtype::text, NULL, d.defaclrole, d.defaclacl "
+    "FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace"
+    ") o JOIN pg_shdepend s ON s.classid = o.classid AND s.objid = o.oid "
+    "LEFT JOIN pg_attribute t ON s.objsubid <> 0 AND t.attrelid = o.oid "
+    "AND t.attnum = s.objsubid "
+    "WHERE s.dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) "
+    "AND s.refclassid = 'pg_authid'::regclass AND s.deptype = 'a' "
+    "AND s.refobjid = (SELECT oid FROM pg_roles WHERE rolname = %(role)s) "
+    "ORDER BY o.kind, o.schema_name, o.name, s.objsubid"
+)
+
+TABLE_ACCESS = (
+    "SELECT c.oid::regclass::text AS relation, "
+    "has_table_privilege(%(role)s, c.oid, 'SELECT') AS can_select, "
+    "has_table_privilege(%(role)s, c.oid, 'INSERT') AS can_insert, "
+    "has_table_privilege(%(role)s, c.oid, 'UPDATE') AS can_update, "
+    "has_table_privilege(%(role)s, c.oid, 'DELETE') AS can_delete "
+    "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = %(schema)s AND c.relkind = ANY(%(relkinds)s) "
+    "AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass "
+    "AND d.objid = c.oid AND d.deptype = 'e')"
+)
+
+TABLES_WITH_PRIVILEGE = (
+    "SELECT c.oid::regclass::text AS relation "
+    "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = %(schema)s AND c.relkind = ANY(%(relkinds)s) "
+    "AND has_table_privilege(%(role)s, c.oid, %(privileges)s) ORDER BY relation"
 )
 
 PUBLIC_EXECUTABLE_FUNCTIONS = (

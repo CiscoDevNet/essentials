@@ -18,7 +18,7 @@ import click
 from .connection import Connector, Target
 from .exceptions import EXIT_TERMINATED, InvalidNameError, ProvisionError, Terminated
 from .lifecycle import rotate, teardown
-from .naming import ROLE_KINDS, Names, derive_names
+from .naming import ROLE_KINDS, Names, derive_names, with_existing
 from .options import (
     CreateOptions,
     DeliveryOptions,
@@ -206,6 +206,55 @@ def reader_options(command: Callable[..., Any]) -> Callable[..., Any]:
     return command
 
 
+def _role_option(help_text: str) -> _Decorator:
+    """`--role`, repeatable, collected as `kinds`."""
+    return click.option(
+        "--role",
+        "kinds",
+        multiple=True,
+        type=click.Choice(ROLE_KINDS),
+        help=help_text,
+    )
+
+
+_database_option = click.option(
+    "--database",
+    default=None,
+    help="An existing database's name, when it differs from BASE_NAME.",
+)
+
+
+def existing_database_options(command: Callable[..., Any]) -> Callable[..., Any]:
+    """`--database`, `--schema`, and `--table-owner`, for an unmanaged database."""
+    decorators: list[_Decorator] = [
+        _database_option,
+        click.option(
+            "--schema",
+            default=None,
+            help="The existing schema holding the tables, such as public.",
+        ),
+        click.option(
+            "--table-owner",
+            "table_owners",
+            multiple=True,
+            help=(
+                "Role that owns, and creates, the existing tables; repeatable. "
+                "Required for a database this tool did not create."
+            ),
+        ),
+    ]
+    for decorator in reversed(decorators):
+        command = decorator(command)
+    return command
+
+
+def _existing(names: Names, database: str | None, schema: str | None = None) -> Names:
+    try:
+        return with_existing(names, database, schema)
+    except InvalidNameError as exc:
+        raise click.UsageError(str(exc)) from exc
+
+
 _yes_option = click.option(
     "--yes", "-y", is_flag=True, default=False, help="Skip the confirmation prompt."
 )
@@ -238,6 +287,8 @@ def main(ctx: click.Context, dry_run: bool) -> None:
 @main.command("create")
 @_base_name_argument
 @connection_options
+@_role_option("Role to create; repeatable. Default: all four.")
+@existing_database_options
 @_extension_option
 @delivery_options
 @reader_options
@@ -250,6 +301,10 @@ def create_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
     port: int,
     admin_user: str,
     allow_insecure: bool,
+    kinds: tuple[str, ...],
+    database: str | None,
+    schema: str | None,
+    table_owners: tuple[str, ...],
     extensions: tuple[str, ...],
     sinks: tuple[str, ...],
     sink_paths: tuple[Path, ...],
@@ -260,7 +315,24 @@ def create_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
     yes: bool,
 ) -> None:
     """Create database and schema BASE_NAME, and roles BASE_NAME_owner,
-    BASE_NAME_migrations, BASE_NAME_app, and BASE_NAME_reader."""
+    BASE_NAME_migrations, BASE_NAME_app, and BASE_NAME_reader.
+
+    With --role, create only those roles. A database this tool created can
+    gain any role but the owner. An existing database it did not create can
+    gain migrations, app, or reader: name its tables' owner with
+    --table-owner, and its database and schema with --database and --schema
+    when they differ from BASE_NAME.
+
+    \b
+    Examples:
+      ess-postgres-provision create billing \\
+        --host db.example.com --admin-user db_provisioner
+      ess-postgres-provision create billing --role reader \\
+        --host db.example.com --admin-user db_provisioner
+      ess-postgres-provision create myapp --role reader \\
+        --database myapp --schema public --table-owner myapp_django \\
+        --host db.example.com --admin-user db_provisioner
+    """
     options = CreateOptions(
         extensions=extensions,
         guards=ReaderGuards(
@@ -269,10 +341,13 @@ def create_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
             statement_timeout=_optional(reader_statement_timeout),
         ),
         delivery=DeliveryOptions(sinks, sink_paths, digits),
+        kinds=kinds or ROLE_KINDS,
+        table_owners=table_owners,
     )
+    names = _existing(base_name, database, schema)
     connector = _connector(host, port, admin_user, allow_insecure)
     with _boundary():
-        result = create(connector, base_name, options, _ui(ctx, yes=yes))
+        result = create(connector, names, options, _ui(ctx, yes=yes))
     if result is None:
         return
     _print_report(result.report)
@@ -282,6 +357,8 @@ def create_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
 @main.command("verify")
 @_base_name_argument
 @connection_options
+@_role_option("Role to check; repeatable. Default: every role the database has.")
+@existing_database_options
 @_extension_option
 @click.option(
     "--reader-read-only/--no-reader-read-only",
@@ -295,6 +372,10 @@ def verify_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
     port: int,
     admin_user: str,
     allow_insecure: bool,
+    kinds: tuple[str, ...],
+    database: str | None,
+    schema: str | None,
+    table_owners: tuple[str, ...],
     extensions: tuple[str, ...],
     reader_read_only: bool,
 ) -> None:
@@ -302,11 +383,16 @@ def verify_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
 
     Rerun it after migrations to check the tables and functions they created.
     """
+    options = VerifyOptions(
+        extensions,
+        reader_read_only,
+        kinds=kinds or None,
+        table_owners=table_owners,
+    )
+    names = _existing(base_name, database, schema)
     connector = _connector(host, port, admin_user, allow_insecure)
     with _boundary():
-        checks = verify(
-            connector, base_name, VerifyOptions(extensions, reader_read_only)
-        )
+        checks = verify(connector, names, options)
         click.echo(render_table(checks))
         require_passed(checks)
 
@@ -314,13 +400,8 @@ def verify_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
 @main.command("rotate")
 @_base_name_argument
 @connection_options
-@click.option(
-    "--role",
-    "kinds",
-    multiple=True,
-    type=click.Choice(ROLE_KINDS),
-    help="Role to rotate; repeatable. Default: all four.",
-)
+@_role_option("Role to rotate; repeatable. Default: every role the database has.")
+@_database_option
 @delivery_options
 @_yes_option
 @click.pass_context
@@ -332,6 +413,7 @@ def rotate_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
     admin_user: str,
     allow_insecure: bool,
     kinds: tuple[str, ...],
+    database: str | None,
     sinks: tuple[str, ...],
     sink_paths: tuple[Path, ...],
     digits: int,
@@ -339,11 +421,12 @@ def rotate_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
 ) -> None:
     """Set new passwords for BASE_NAME's roles and deliver them to a new file."""
     options = RotateOptions(
-        kinds=kinds or ROLE_KINDS, delivery=DeliveryOptions(sinks, sink_paths, digits)
+        kinds=kinds or None, delivery=DeliveryOptions(sinks, sink_paths, digits)
     )
+    names = _existing(base_name, database)
     connector = _connector(host, port, admin_user, allow_insecure)
     with _boundary():
-        report = rotate(connector, base_name, options, _ui(ctx, yes=yes))
+        report = rotate(connector, names, options, _ui(ctx, yes=yes))
     if report is not None:
         _print_report(report)
 
@@ -351,6 +434,11 @@ def rotate_command(  # noqa: PLR0913 -- Click option surface; bundling hurts rea
 @main.command("teardown")
 @_base_name_argument
 @connection_options
+@_role_option(
+    "Drop only this role, after revoking its privileges; repeatable. The "
+    "database stays. Default: drop the database and every role."
+)
+@_database_option
 @click.option(
     "--terminate-sessions",
     is_flag=True,
@@ -366,15 +454,23 @@ def teardown_command(  # noqa: PLR0913 -- Click option surface; bundling hurts r
     port: int,
     admin_user: str,
     allow_insecure: bool,
+    kinds: tuple[str, ...],
+    database: str | None,
     terminate_sessions: bool,
     yes: bool,
 ) -> None:
-    """Drop an empty BASE_NAME database and its roles, from any partial state."""
+    """Drop an empty BASE_NAME database and its roles, from any partial state.
+
+    With --role, drop only those roles and leave the database alone.
+    """
+    if kinds and terminate_sessions:
+        msg = "--terminate-sessions applies only to a full teardown, without --role."
+        raise click.UsageError(msg)
+    options = TeardownOptions(terminate_sessions, kinds=kinds or None)
+    names = _existing(base_name, database)
     connector = _connector(host, port, admin_user, allow_insecure)
     with _boundary():
-        dropped = teardown(
-            connector, base_name, TeardownOptions(terminate_sessions), _ui(ctx, yes=yes)
-        )
+        dropped = teardown(connector, names, options, _ui(ctx, yes=yes))
     for item in dropped:
         click.echo(f"Dropped {item}")
 

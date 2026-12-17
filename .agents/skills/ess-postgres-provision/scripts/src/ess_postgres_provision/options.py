@@ -27,18 +27,31 @@ class DeliveryOptions:
 
 @dataclass(frozen=True)
 class CreateOptions:
-    """`create` inputs beyond the base name and target."""
+    """`create` inputs beyond the base name and target.
+
+    Attributes:
+        kinds: `--role` values; all four by default.
+        table_owners: `--table-owner` values, for a database this tool did
+            not create.
+    """
 
     extensions: tuple[str, ...] = ()
     guards: ReaderGuards = field(default_factory=ReaderGuards)
     delivery: DeliveryOptions = field(default_factory=DeliveryOptions)
+    kinds: tuple[str, ...] = ROLE_KINDS
+    table_owners: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class RotateOptions:
-    """`rotate` inputs: which role kinds, and where the new passwords go."""
+    """`rotate` inputs: which role kinds, and where the new passwords go.
 
-    kinds: tuple[str, ...] = ROLE_KINDS
+    Attributes:
+        kinds: `--role` values, or None for every role of the database: all
+            four in a managed database, the derived roles that exist otherwise.
+    """
+
+    kinds: tuple[str, ...] | None = None
     delivery: DeliveryOptions = field(default_factory=DeliveryOptions)
 
 
@@ -48,14 +61,24 @@ class TeardownOptions:
 
     Attributes:
         terminate_sessions: End other sessions on the database instead of refusing.
+        kinds: `--role` values, or None to drop the database and every role.
     """
 
     terminate_sessions: bool = False
+    kinds: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
 class VerifyOptions:
-    """What `verify` should expect beyond the fixed layout."""
+    """What `verify` should expect beyond the fixed layout.
+
+    Attributes:
+        kinds: `--role` values, or None for every role of the database.
+        table_owners: `--table-owner` values, for a database this tool did
+            not create.
+    """
 
     extensions: tuple[str, ...] = ()
     reader_read_only: bool = True
+    kinds: tuple[str, ...] | None = None
+    table_owners: tuple[str, ...] = ()
