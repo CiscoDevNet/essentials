@@ -13,6 +13,7 @@ from ess_postgres_provision.exceptions import (
     Terminated,
     VerificationError,
 )
+from ess_postgres_provision.naming import ROLE_KINDS
 from ess_postgres_provision.ui import Ui
 
 _TARGET = ["--host", "localhost", "--admin-user", "db_provisioner"]
@@ -151,3 +152,114 @@ def test_verify_offers_no_dry_run_or_yes() -> None:
 
     assert result.exit_code == 2
     assert "no such option" in result.stderr.lower()
+
+
+# === Adding and removing roles ===
+
+
+def test_create_defaults_to_all_four_roles(fake_create: _FakeCreate) -> None:
+    _invoke("create", "billing", *_TARGET, "--yes")
+    names, options, _ui = fake_create.calls[0]
+
+    assert options.kinds == ROLE_KINDS
+    assert options.table_owners == ()
+    assert not names.overridden
+
+
+def test_create_passes_roles_and_the_existing_database(
+    fake_create: _FakeCreate,
+) -> None:
+    result = _invoke(
+        "create",
+        "myapp",
+        *_TARGET,
+        "--yes",
+        "--role",
+        "reader",
+        "--role",
+        "app",
+        "--database",
+        "legacy",
+        "--schema",
+        "public",
+        "--table-owner",
+        "legacy_django",
+        "--table-owner",
+        "legacy_etl",
+    )
+    names, options, _ui = fake_create.calls[0]
+
+    assert result.exit_code == 0, result.output
+    assert options.kinds == ("reader", "app")
+    assert options.table_owners == ("legacy_django", "legacy_etl")
+    assert (names.database, names.schema, names.reader) == (
+        "legacy",
+        "public",
+        "myapp_reader",
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["create", "myapp", *_TARGET, "--database", "postgres"],
+        ["create", "myapp", *_TARGET, "--schema", "pg_catalog"],
+        ["create", "myapp", *_TARGET, "--role", "admin"],
+        ["teardown", "myapp", *_TARGET, "--role", "reader", "--terminate-sessions"],
+    ],
+    ids=["reserved database", "system schema", "bad role", "role and terminate"],
+)
+def test_role_and_database_usage_errors_exit_2(
+    fake_create: _FakeCreate, args: list[str]
+) -> None:
+    result = _invoke(*args)
+
+    assert result.exit_code == 2
+    assert fake_create.calls == []
+
+
+def test_teardown_role_reaches_the_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[Any, Any]] = []
+
+    def fake_teardown(_connector: Any, names: Any, options: Any, _ui: Ui) -> list[str]:
+        calls.append((names, options))
+        return ["role myapp_reader"]
+
+    monkeypatch.setattr(cli, "teardown", fake_teardown)
+
+    result = _invoke(
+        "teardown",
+        "myapp",
+        *_TARGET,
+        "--yes",
+        "--role",
+        "reader",
+        "--database",
+        "legacy",
+    )
+
+    ((names, options),) = calls
+    assert result.exit_code == 0, result.output
+    assert options.kinds == ("reader",)
+    assert names.database == "legacy"
+    assert "Dropped role myapp_reader" in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "kinds"),
+    [([], None), (["--role", "reader"], ("reader",))],
+    ids=["default", "reader"],
+)
+def test_rotate_and_verify_default_to_the_roles_found(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], kinds: tuple[str, ...] | None
+) -> None:
+    seen: list[Any] = []
+    monkeypatch.setattr(cli, "rotate", lambda _c, _n, options, _u: seen.append(options))
+    monkeypatch.setattr(
+        cli, "verify", lambda _c, _n, options: seen.append(options) or []
+    )
+
+    _invoke("rotate", "billing", *_TARGET, "--yes", *args)
+    _invoke("verify", "billing", *_TARGET, *args)
+
+    assert [options.kinds for options in seen] == [kinds, kinds]

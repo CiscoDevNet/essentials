@@ -14,6 +14,7 @@ class Outcome(StrEnum):
     """Why credentials are being delivered."""
 
     CREATED = "created"
+    ADDED = "added"
     ROTATED = "rotated"
     FAILED = "failed"
 
@@ -92,7 +93,10 @@ def render_env(context: SinkContext, secrets: Sequence[RoleSecret]) -> str:
             "# FAILED RUN: these roles may or may not exist. Run teardown before "
             "relying on them."
         )
-    lines.extend(f"# {note}" for note in context.notes)
+    for note in context.notes:
+        # A note may carry text from a flag; comment out every physical line,
+        # or a line after a newline would be an active assignment.
+        lines.extend(f"# {line}" for line in note.splitlines() or [""])
     for secret in secrets:
         password_name, url_name = env_names(context.base, secret.kind)
         lines.append(f"{password_name}={secret.password}")

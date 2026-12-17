@@ -24,10 +24,13 @@ class Runner(StrEnum):
 
     `OWNER` statements run as the admin under `SET ROLE <base>_owner`,
     because the admin is granted `SET` but not `INHERIT` on the owner.
+    `ROLE` statements run under `SET ROLE` to the statement's own `role`,
+    such as the owner of a database this tool did not create.
     """
 
     ADMIN = "admin"
     OWNER = "owner"
+    ROLE = "role"
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,7 @@ class Statement:
             `query` because it carries a secret.
         only_if: A query returning one boolean; the statement runs only
             when it returns true.
+        role: The role a `ROLE` statement runs as.
     """
 
     runner: Runner
@@ -49,6 +53,18 @@ class Statement:
     purpose: str
     display: sql.Composable | None = None
     only_if: sql.Composable | None = None
+    role: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.runner is Runner.ROLE) != (self.role is not None):
+            msg = "A ROLE statement needs a role, and only a ROLE statement takes one."
+            raise ValueError(msg)
+
+    def run_as(self, owner: str) -> str | None:
+        """The role to `SET ROLE` to before running, or None to run as the admin."""
+        if self.runner is Runner.OWNER:
+            return owner
+        return self.role
 
 
 @dataclass(frozen=True)
@@ -83,6 +99,20 @@ def password_clause(verifier: str) -> tuple[sql.Composable, sql.Composable]:
     return sent, shown
 
 
+def acting_as(
+    role: str, query: sql.Composable, purpose: str, *, managed: bool
+) -> Statement:
+    """A statement run with `role`'s rights.
+
+    In a managed database every such role is the owner, or migrations, which
+    the owner inherits, so the statement runs as the owner. Otherwise it runs
+    under `SET ROLE` to `role` itself.
+    """
+    if managed:
+        return Statement(Runner.OWNER, query, purpose)
+    return Statement(Runner.ROLE, query, purpose, role=role)
+
+
 def execute(conn: psycopg.Connection, statement: Statement, owner: str) -> bool:
     """Run one statement as its runner.
 
@@ -98,8 +128,9 @@ def execute(conn: psycopg.Connection, statement: Statement, owner: str) -> bool:
             row = conn.execute(statement.only_if).fetchone()
             if not row or not row[0]:
                 return False
-        if statement.runner is Runner.OWNER:
-            _execute_as_owner(conn, statement.query, owner)
+        run_as = statement.run_as(owner)
+        if run_as is not None:
+            _execute_as(conn, statement.query, run_as)
         else:
             conn.execute(statement.query)
     except psycopg.Error as exc:
@@ -134,10 +165,8 @@ def run_phase(
             before_commit()
 
 
-def _execute_as_owner(
-    conn: psycopg.Connection, query: sql.Composable, owner: str
-) -> None:
-    conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(owner)))
+def _execute_as(conn: psycopg.Connection, query: sql.Composable, role: str) -> None:
+    conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))
     try:
         conn.execute(query)
     finally:
@@ -172,7 +201,8 @@ def _render_statement(statement: Statement, owner: str) -> str:
     text = (statement.display or statement.query).as_string() + ";"
     if statement.only_if is not None:
         text = f"-- only if: {statement.only_if.as_string()}\n{text}"
-    if statement.runner is Runner.OWNER:
-        set_role = sql.SQL("SET ROLE {};").format(sql.Identifier(owner)).as_string()
+    run_as = statement.run_as(owner)
+    if run_as is not None:
+        set_role = sql.SQL("SET ROLE {};").format(sql.Identifier(run_as)).as_string()
         text = f"{set_role}\n{text}\nRESET ROLE;"
     return text

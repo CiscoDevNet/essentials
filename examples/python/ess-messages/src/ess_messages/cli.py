@@ -28,6 +28,7 @@ from ess_cli import (
 from ess_outlook.graph import AuthState as OutlookAuthState
 from ess_outlook.graph import GraphAuthError, GraphClient
 from ess_outlook.graph import get_auth_state as get_outlook_auth_state
+from ess_outlook.graph import get_sign_in_hint as get_outlook_sign_in_hint
 from ess_sentiment import SentimentEngine, VaderEngine
 from ess_webex.auth import AuthState as WebexAuthState
 from ess_webex.auth import WebexOAuthError, get_access_token
@@ -108,7 +109,7 @@ def _open_outlook() -> _SourceStatus:
         "outlook",
         str(state),
         "Not signed in, or the sign-in expired.",
-        hint,
+        get_outlook_sign_in_hint() or hint,
         ExitCode.AUTH,
     )
 

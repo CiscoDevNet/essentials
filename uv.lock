@@ -910,6 +910,11 @@ dependencies = [
     { name = "requests" },
 ]
 
+[package.optional-dependencies]
+graph-explorer = [
+    { name = "ess-microsoft-graph-explorer" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
@@ -920,11 +925,13 @@ requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "ess-cli", editable = "packages/python/ess-cli" },
     { name = "ess-dirs", editable = "packages/python/ess-dirs" },
+    { name = "ess-microsoft-graph-explorer", marker = "extra == 'graph-explorer'", editable = "packages/python/ess-microsoft-graph-explorer" },
     { name = "msal", specifier = ">=1.28.0" },
     { name = "python-decouple", specifier = ">=3.8" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "requests", specifier = ">=2.31.0" },
 ]
+provides-extras = ["graph-explorer"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0" }]
@@ -949,7 +956,7 @@ dev = [{ name = "pytest", specifier = ">=8.0" }]
 
 [[package]]
 name = "ess-postgres-provision"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "skills/ess/ess-postgres-provision/scripts" }
 dependencies = [
     { name = "click" },

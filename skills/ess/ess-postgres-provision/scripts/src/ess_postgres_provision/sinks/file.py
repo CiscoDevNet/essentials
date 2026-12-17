@@ -35,8 +35,8 @@ def _host_directory(host: str) -> str:
 def default_path(context: SinkContext) -> Path:
     """Where a run's file goes when `--sink-path` does not say otherwise.
 
-    `rotated` and `failed` files carry a UTC timestamp, plus a counter when
-    two runs land in the same second, so they never collide.
+    `added`, `rotated`, and `failed` files carry a UTC timestamp, plus a
+    counter when two runs land in the same second, so they never collide.
     """
     path = data_directory(context.host) / f"{context.base}.env"
     if context.outcome is Outcome.CREATED:
