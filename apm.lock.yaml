@@ -207,13 +207,13 @@ dependencies:
   deployed_file_hashes:
     .agents/skills/ess-get-messages/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/ess-get-messages/SKILL.md: sha256:127f410d9fe8124637252ac08ac9eee4dc3b341bddd10c834a91af627bd30ee6
-    .agents/skills/ess-get-messages/references/auth-outlook.md: sha256:d4972c799f4fdb3d676e6cb55396b6a06b01572c548917f3d7da838e0e3c9074
+    .agents/skills/ess-get-messages/references/auth-outlook.md: sha256:e4b87ddae60c29753eed31ae351591b9e199d1ca8172ed18e37cb91da95a2ca3
     .agents/skills/ess-get-messages/references/output-format.md: sha256:a5a4e0de1b39ce11b11c99c5b36e1755598fee729f3a21d5663d73d09b8ed165
     .agents/skills/ess-get-messages/scripts/summarize.py: sha256:64e7fb0a80d2f6c9a7cdc145346ffef5a8bf1733daf88e0b702f13bfaeda827a
     .agents/skills/ess-get-messages/scripts/test_summarize.py: sha256:8005fbf151c31928e9f4862eb45400e097bfbe06c6e4520addbabcf0732c6a48
   source: local
   local_path: ./skills/ess/ess-get-messages
-  content_hash: sha256:72c6b79cbaf1782a84fee6ac8f61fe3e7b83ed57c0d32c1ecfd63099a0881b78
+  content_hash: sha256:49b4f317366f1c842c7e7a33e6b08a8db4565fcdac9073d2a9c017653859860f
 - repo_url: _local/ess-gh-copilot-review
   name: ess-gh-copilot-review
   version: unknown
@@ -569,7 +569,7 @@ dependencies:
   content_hash: sha256:be7f204e472ccdc277b5799445d726824c155b88a5c27dca7ccc2e1c577ec271
 - repo_url: _local/ess-postgres-provision
   name: ess-postgres-provision
-  version: 0.1.0
+  version: 0.2.0
   package_type: hybrid
   deployed_files:
   - .agents/skills/ess-postgres-provision
@@ -592,6 +592,9 @@ dependencies:
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/passwords.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/preflight.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/provision.py
+  - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/recovery.py
+  - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/removal.py
+  - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/scope.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/__init__.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/base.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/delivery.py
@@ -614,55 +617,62 @@ dependencies:
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_naming.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_preflight.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_provision.py
+  - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_recovery.py
+  - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_scope.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/ui.py
   - .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/verify.py
   deployed_file_hashes:
     .agents/skills/ess-postgres-provision/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .agents/skills/ess-postgres-provision/SKILL.md: sha256:c0787d1009a4cda84f7d339e1381486a6971f6f58e9fb34472ef9f9a0cb82957
-    .agents/skills/ess-postgres-provision/apm.yml: sha256:9a1e54554cfe9a6fe4a5c7742de621a31ed5ed093e2f91a1a2b6c5fb9980ff36
-    .agents/skills/ess-postgres-provision/references/cli.md: sha256:4cc1dca71def8716106ba5253fcfa0c0d1eafc5c4e7ed639ab1b32507438f838
+    .agents/skills/ess-postgres-provision/SKILL.md: sha256:c790233ac07e0bd1226209b3cb257184aeffe74ff0fa4f615a6e77d8ecc2a9ee
+    .agents/skills/ess-postgres-provision/apm.yml: sha256:b31d600494791fc4d7970c26ec7ad18725030972798d158945c1a6c3e1943f20
+    .agents/skills/ess-postgres-provision/references/cli.md: sha256:59433550d4fe7260950bc07401ca24f172104d29c026eb2535878248c4cb56ed
     .agents/skills/ess-postgres-provision/references/test-postgresql-16-with-homebrew.md: sha256:0466c613f5c2d34b02925635ef50227e6e29d546bc6f237fcf19c8b85fe8de2d
-    .agents/skills/ess-postgres-provision/scripts/pyproject.toml: sha256:f6670268f68b139fef0f798d9ec6e0021e5f8f48a59e29572d8f91928d192466
+    .agents/skills/ess-postgres-provision/scripts/pyproject.toml: sha256:fec697be4c158578d9cf8e9c0bd89c06f5e632dbf5bb94667fc37abd207a0f96
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/__init__.py: sha256:36ad119bb7a448c748550451f24f6ac844f1404aa4381e0ff4b10f76ef77c388
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/__main__.py: sha256:fed4fc18cf4c4fa6979fdca14ed7ea07148ff7ffb7c10b4d93528d839feb28b8
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/conftest.py: sha256:6d6d82751b4bbc10464d54ce80761eb94825b2f918875d869c9f67b89e6e56ab
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/__main__.py: sha256:0b049f654517614ca33defb92ca755d5f62aae4f01c806a1ae3a95c8a8d129a2
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/conftest.py: sha256:63280feffd3e1d81635aea8ca393f3220dde84b4d2bebdc2f6ae86b4c07df47b
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/connection.py: sha256:fdebe69b6d84096bcd3796d78cd240a83cabbf4642e1e83b4981b5f0ec3fa9cc
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/credentials.py: sha256:6365afaac311cd18bb40f5e77e7fa774bcd0f4c3bdb4885646391fe423d47110
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/exceptions.py: sha256:5d9e7a14be8401fb63c2def65fedab2120831ada588ffb443e64d56ca8acc690
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/interrupts.py: sha256:2c819103963d7275b0b7218817ec146d95f5ae9e9f6e165f7db468767a08754d
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/lifecycle.py: sha256:cb6d6b61deb7619770734c14305a6673333b2e8643dbb4081f395c526aa074e1
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/naming.py: sha256:e43813c66cc98bcc7ad66ee2102b8cbfb685f90f2f3f04a932887b765be63e86
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/options.py: sha256:0a5eacc799174f5f1101a65a17dbb982c94296ad00b2bf1b2f7b55dd7b647b3a
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/lifecycle.py: sha256:de9a96420c05c61c5bcd96cabe06aaee1c48e325507caa63455ac4db62e024e5
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/naming.py: sha256:1f555624bfaf0a504dfc1fcbeda74922fc3b9e42190aa4326ea027b1a6b4924f
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/options.py: sha256:1adc93fc12c916e91396de74cd7eb8c3164487c1d1b9f50cfc549554723a2e59
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/passwords.py: sha256:9882f474b0df30b61b9f6cfb12831486bdb2d44ca267a7f0d95615d8e836fc41
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/preflight.py: sha256:7dc94eac59f98f4193574ea7d2e4b5238e9b5e9560671d269e8b9239e1c07754
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/provision.py: sha256:6885d7a93a09465976c979026cf9c914be3942bee9dddb6237c41d6685a1043b
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/preflight.py: sha256:60bd8b6165ee35e9895ab8a4564e3ee512ffe0a7ebe9d996c68c57855fee0697
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/provision.py: sha256:607f1e9f1e96124c89899b660d43ffdb6c8324136f307fa72d154a883bb35aba
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/recovery.py: sha256:03aed8f2f14ef34fe154b5e0e972811bf22043809694ff9cdb57c8f85ec93fef
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/removal.py: sha256:3bf1ad3f2fc7e664bf6cc144dc0e8483881cdd8932e8dd9ccb68b11ed51d26aa
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/scope.py: sha256:71f8c423505b6fb990b9433079f8fa3750383362431767fc53f18ed2330ba2a3
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/__init__.py: sha256:ea53e794966a527c69f850791c1426663cee4810719d83d7c895069bfb4e6d8b
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/base.py: sha256:dcef86d8d4308707d9100df1743f74e3b5acd74b43f2c3817de4f4501983fa25
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/base.py: sha256:c5842e02a195c18f32c6d6b3230c112424e2a44ada6c224e982d450e4b0fa8be
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/delivery.py: sha256:a9b6aaae245b5b475d9144588651211587985aecfcec3df14f822c82f39ffe12
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/file.py: sha256:0b816c109f261d86eefa51f34f0fd04be1abbf071968e25383b346b5d32d0174
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/file.py: sha256:dbbf8800a0168835f8789e48b82b6a7a67c6d3de08bd13c343f4710eb14c98f1
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/registry.py: sha256:9197dc95f957f48bf67f43a0ed88f26b88e415733024cb352db76b5426a5f080
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/terminal.py: sha256:0d77094f605f2c0af5812834a3bf54f3365da8babb1160d0ab312de8aa58cc99
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/test_sinks.py: sha256:9fe43fb99edf54e7cb102d39976d8a463712a0485d7cec7a02f9099bf70f82bd
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/__init__.py: sha256:dbad95bd60dd960f3f72d29ba197dd916c127031283957af2d3724da88201667
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/catalog.py: sha256:8691efa94408edc6771873997998fbab5548f6b6ae858294d6d33b2aaedd2ab8
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/database.py: sha256:08c1e458eac370add673b95c399945da5c2d4f71f7733f27fcf2635aa216c84f
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/lifecycle.py: sha256:3ce877fea3cb26a90bc922966bccbef8c5bcb0ec9204caed2507e5b2863d6f3b
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/maintenance.py: sha256:1931715e3b53d2cb5cac303701babd719d5e3ea9dc664f6588e36d3e33a0e6d9
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/test_parse.py: sha256:13862b244b84144c6cd527a373d8e2819a8962629f443eaec7066a64b77a010d
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/test_statements.py: sha256:ec3899a6611716a33217fabab6fc84df23b23963ec2e4b840cfc20e9c41e0e39
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/test_sinks.py: sha256:f0fb1bb16c7113a9111a67457c9603911770c505b5580ee92c1682035792ae4f
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/__init__.py: sha256:97a9a924409727a261b1d9f42556a27897ed0035d114220bae9268394bebac02
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/catalog.py: sha256:3f3d8ffe0f0ce16d1ed6fae91170f7bfe58908eb51b8a4e5d159472fcb36fad0
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/database.py: sha256:f6825b5cdc35da09b209fe044ce140551498b4a724f4eb360664367e58c32df1
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/lifecycle.py: sha256:b225d65a4236845016cccfee99a97f1e1e63a27b6a60fca969bdf90816907376
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/maintenance.py: sha256:1c2a4c49e04b4ebc891f39092a115abc4d812fc8b64801a8fa6c87fd9fd29fc5
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/test_parse.py: sha256:6fcdc11483f0554ab83dc6e37627eaa2b4aa78fc91ef54b8b6e463886d6ae9fb
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/test_statements.py: sha256:2629673b5e7217a219412f6bee6722ecec9449e81a7c69af50a1c46f27975c7e
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_connection.py: sha256:367ba20675f723e2e5f7e177144f18dc25119c530f7b4a8da2310c5a593d03ee
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_credentials.py: sha256:3254dac458f820f784bc1dfdaacbf55bb54372296f07903dd311c276cf70c541
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_integration.py: sha256:723eb3f30ffdf2ae1a400bf840dae91dac54f62aeb4c5ca979aa56058aa64f0c
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_lifecycle.py: sha256:73f27416358a065d29d5ce63cdfe871d6f55b8fecd4576c2065a4babe24711aa
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_main.py: sha256:3097455416076348c213a97e3bb48f91fd2c1edd99a57be5738bfbde086478b6
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_naming.py: sha256:8bd862bae665aaf33e4b5d7a12a004ce3a128e634d54e1712fb489776a31d0f5
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_integration.py: sha256:8fba702fdfb83cedf97bf02dfb1382f563ba7df9de88b8d312abbf41f712deb5
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_lifecycle.py: sha256:301aef8aa1edc9f2ce43dd46bab93a433fa0f4a528777d3c33e0ff1ee5a2a4e2
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_main.py: sha256:6df8411336fd9658ee31aa0127653df0f1ec3ab0d9d730bf60397788594a327e
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_naming.py: sha256:61b73094444702b01a08cdda2f930d597b376aadf28b63dfebc6e2738a93aae8
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_preflight.py: sha256:f7ed173ae7ad80c0c6e4e943d13cc358f824aa7dd7373a936f7fff9dca43206a
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_provision.py: sha256:23ad0a5f3b2ed89b97a59ab78aa154e4bf6e23644a0ae29cb0d666fcc65d5a00
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_provision.py: sha256:d9b4f28dae94209415ed77c44e83474d6bde9065a0740906d6125324b9ecc4bf
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_recovery.py: sha256:745cc0232ffe2566cb4d933b0ea1e2eee2e326e22604c9f8416f4eaf8e9ec562
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_scope.py: sha256:738e0b345c7849e11d88c7cd3648dfee8d21b0add66fc9f14713fdd02a45e495
     .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/ui.py: sha256:c8f884c9956359d791144c99e80e1e8e574b836146f1f11a483486806d68bbc8
-    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/verify.py: sha256:46c2401c0488e96c7ae2dbbfda305e1999c6db9b289cb9e9abab098c607cd086
+    .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/verify.py: sha256:b175d11ad4e92bcc4b01a3bd1ebc29fcf0ad211c4546eb9d6de01f5d1cd6c3fa
   source: local
   local_path: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:1f5ede698022cbbbdd97243ab4ed629e0a8c70e9d3a0ca5784dd63e5c58fc4ac
+  content_hash: sha256:e9376ba83d6c3bfa168835e7e6417cd68eabc98c55432a0cb5c39282646fc9e9
 - repo_url: _local/ess-pr-address-comments
   name: ess-pr-address-comments
   version: unknown
@@ -1166,7 +1176,7 @@ deployments:
   owners:
   - ./skills/ess/ess-get-messages
   active_owner: ./skills/ess/ess-get-messages
-  content_hash: sha256:d4972c799f4fdb3d676e6cb55396b6a06b01572c548917f3d7da838e0e3c9074
+  content_hash: sha256:e4b87ddae60c29753eed31ae351591b9e199d1ca8172ed18e37cb91da95a2ca3
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-get-messages/references/output-format.md
@@ -2336,7 +2346,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:c0787d1009a4cda84f7d339e1381486a6971f6f58e9fb34472ef9f9a0cb82957
+  content_hash: sha256:c790233ac07e0bd1226209b3cb257184aeffe74ff0fa4f615a6e77d8ecc2a9ee
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/apm.yml
@@ -2345,7 +2355,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:9a1e54554cfe9a6fe4a5c7742de621a31ed5ed093e2f91a1a2b6c5fb9980ff36
+  content_hash: sha256:b31d600494791fc4d7970c26ec7ad18725030972798d158945c1a6c3e1943f20
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/references/cli.md
@@ -2354,7 +2364,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:4cc1dca71def8716106ba5253fcfa0c0d1eafc5c4e7ed639ab1b32507438f838
+  content_hash: sha256:59433550d4fe7260950bc07401ca24f172104d29c026eb2535878248c4cb56ed
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/references/test-postgresql-16-with-homebrew.md
@@ -2372,7 +2382,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:f6670268f68b139fef0f798d9ec6e0021e5f8f48a59e29572d8f91928d192466
+  content_hash: sha256:fec697be4c158578d9cf8e9c0bd89c06f5e632dbf5bb94667fc37abd207a0f96
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/__init__.py
@@ -2390,7 +2400,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:fed4fc18cf4c4fa6979fdca14ed7ea07148ff7ffb7c10b4d93528d839feb28b8
+  content_hash: sha256:0b049f654517614ca33defb92ca755d5f62aae4f01c806a1ae3a95c8a8d129a2
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/conftest.py
@@ -2399,7 +2409,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:6d6d82751b4bbc10464d54ce80761eb94825b2f918875d869c9f67b89e6e56ab
+  content_hash: sha256:63280feffd3e1d81635aea8ca393f3220dde84b4d2bebdc2f6ae86b4c07df47b
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/connection.py
@@ -2444,7 +2454,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:cb6d6b61deb7619770734c14305a6673333b2e8643dbb4081f395c526aa074e1
+  content_hash: sha256:de9a96420c05c61c5bcd96cabe06aaee1c48e325507caa63455ac4db62e024e5
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/naming.py
@@ -2453,7 +2463,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:e43813c66cc98bcc7ad66ee2102b8cbfb685f90f2f3f04a932887b765be63e86
+  content_hash: sha256:1f555624bfaf0a504dfc1fcbeda74922fc3b9e42190aa4326ea027b1a6b4924f
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/options.py
@@ -2462,7 +2472,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:0a5eacc799174f5f1101a65a17dbb982c94296ad00b2bf1b2f7b55dd7b647b3a
+  content_hash: sha256:1adc93fc12c916e91396de74cd7eb8c3164487c1d1b9f50cfc549554723a2e59
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/passwords.py
@@ -2480,7 +2490,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:7dc94eac59f98f4193574ea7d2e4b5238e9b5e9560671d269e8b9239e1c07754
+  content_hash: sha256:60bd8b6165ee35e9895ab8a4564e3ee512ffe0a7ebe9d996c68c57855fee0697
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/provision.py
@@ -2489,7 +2499,34 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:6885d7a93a09465976c979026cf9c914be3942bee9dddb6237c41d6685a1043b
+  content_hash: sha256:607f1e9f1e96124c89899b660d43ffdb6c8324136f307fa72d154a883bb35aba
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/recovery.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-postgres-provision
+  active_owner: ./skills/ess/ess-postgres-provision
+  content_hash: sha256:03aed8f2f14ef34fe154b5e0e972811bf22043809694ff9cdb57c8f85ec93fef
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/removal.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-postgres-provision
+  active_owner: ./skills/ess/ess-postgres-provision
+  content_hash: sha256:3bf1ad3f2fc7e664bf6cc144dc0e8483881cdd8932e8dd9ccb68b11ed51d26aa
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/scope.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-postgres-provision
+  active_owner: ./skills/ess/ess-postgres-provision
+  content_hash: sha256:71f8c423505b6fb990b9433079f8fa3750383362431767fc53f18ed2330ba2a3
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/__init__.py
@@ -2507,7 +2544,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:dcef86d8d4308707d9100df1743f74e3b5acd74b43f2c3817de4f4501983fa25
+  content_hash: sha256:c5842e02a195c18f32c6d6b3230c112424e2a44ada6c224e982d450e4b0fa8be
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/delivery.py
@@ -2525,7 +2562,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:0b816c109f261d86eefa51f34f0fd04be1abbf071968e25383b346b5d32d0174
+  content_hash: sha256:dbbf8800a0168835f8789e48b82b6a7a67c6d3de08bd13c343f4710eb14c98f1
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sinks/registry.py
@@ -2552,7 +2589,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:9fe43fb99edf54e7cb102d39976d8a463712a0485d7cec7a02f9099bf70f82bd
+  content_hash: sha256:f0fb1bb16c7113a9111a67457c9603911770c505b5580ee92c1682035792ae4f
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/__init__.py
@@ -2561,7 +2598,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:dbad95bd60dd960f3f72d29ba197dd916c127031283957af2d3724da88201667
+  content_hash: sha256:97a9a924409727a261b1d9f42556a27897ed0035d114220bae9268394bebac02
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/catalog.py
@@ -2570,7 +2607,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:8691efa94408edc6771873997998fbab5548f6b6ae858294d6d33b2aaedd2ab8
+  content_hash: sha256:3f3d8ffe0f0ce16d1ed6fae91170f7bfe58908eb51b8a4e5d159472fcb36fad0
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/database.py
@@ -2579,7 +2616,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:08c1e458eac370add673b95c399945da5c2d4f71f7733f27fcf2635aa216c84f
+  content_hash: sha256:f6825b5cdc35da09b209fe044ce140551498b4a724f4eb360664367e58c32df1
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/lifecycle.py
@@ -2588,7 +2625,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:3ce877fea3cb26a90bc922966bccbef8c5bcb0ec9204caed2507e5b2863d6f3b
+  content_hash: sha256:b225d65a4236845016cccfee99a97f1e1e63a27b6a60fca969bdf90816907376
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/maintenance.py
@@ -2597,7 +2634,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:1931715e3b53d2cb5cac303701babd719d5e3ea9dc664f6588e36d3e33a0e6d9
+  content_hash: sha256:1c2a4c49e04b4ebc891f39092a115abc4d812fc8b64801a8fa6c87fd9fd29fc5
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/test_parse.py
@@ -2606,7 +2643,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:13862b244b84144c6cd527a373d8e2819a8962629f443eaec7066a64b77a010d
+  content_hash: sha256:6fcdc11483f0554ab83dc6e37627eaa2b4aa78fc91ef54b8b6e463886d6ae9fb
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/sql/test_statements.py
@@ -2615,7 +2652,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:ec3899a6611716a33217fabab6fc84df23b23963ec2e4b840cfc20e9c41e0e39
+  content_hash: sha256:2629673b5e7217a219412f6bee6722ecec9449e81a7c69af50a1c46f27975c7e
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_connection.py
@@ -2642,7 +2679,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:723eb3f30ffdf2ae1a400bf840dae91dac54f62aeb4c5ca979aa56058aa64f0c
+  content_hash: sha256:8fba702fdfb83cedf97bf02dfb1382f563ba7df9de88b8d312abbf41f712deb5
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_lifecycle.py
@@ -2651,7 +2688,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:73f27416358a065d29d5ce63cdfe871d6f55b8fecd4576c2065a4babe24711aa
+  content_hash: sha256:301aef8aa1edc9f2ce43dd46bab93a433fa0f4a528777d3c33e0ff1ee5a2a4e2
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_main.py
@@ -2660,7 +2697,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:3097455416076348c213a97e3bb48f91fd2c1edd99a57be5738bfbde086478b6
+  content_hash: sha256:6df8411336fd9658ee31aa0127653df0f1ec3ab0d9d730bf60397788594a327e
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_naming.py
@@ -2669,7 +2706,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:8bd862bae665aaf33e4b5d7a12a004ce3a128e634d54e1712fb489776a31d0f5
+  content_hash: sha256:61b73094444702b01a08cdda2f930d597b376aadf28b63dfebc6e2738a93aae8
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_preflight.py
@@ -2687,7 +2724,25 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:23ad0a5f3b2ed89b97a59ab78aa154e4bf6e23644a0ae29cb0d666fcc65d5a00
+  content_hash: sha256:d9b4f28dae94209415ed77c44e83474d6bde9065a0740906d6125324b9ecc4bf
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_recovery.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-postgres-provision
+  active_owner: ./skills/ess/ess-postgres-provision
+  content_hash: sha256:745cc0232ffe2566cb4d933b0ea1e2eee2e326e22604c9f8416f4eaf8e9ec562
+- kind: project-relative
+  target: cursor
+  value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/test_scope.py
+  runtime: null
+  scope: project
+  owners:
+  - ./skills/ess/ess-postgres-provision
+  active_owner: ./skills/ess/ess-postgres-provision
+  content_hash: sha256:738e0b345c7849e11d88c7cd3648dfee8d21b0add66fc9f14713fdd02a45e495
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-postgres-provision/scripts/src/ess_postgres_provision/ui.py
@@ -2705,7 +2760,7 @@ deployments:
   owners:
   - ./skills/ess/ess-postgres-provision
   active_owner: ./skills/ess/ess-postgres-provision
-  content_hash: sha256:46c2401c0488e96c7ae2dbbfda305e1999c6db9b289cb9e9abab098c607cd086
+  content_hash: sha256:b175d11ad4e92bcc4b01a3bd1ebc29fcf0ad211c4546eb9d6de01f5d1cd6c3fa
 - kind: project-relative
   target: cursor
   value: .agents/skills/ess-pr-address-comments

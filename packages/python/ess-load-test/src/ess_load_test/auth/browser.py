@@ -17,6 +17,9 @@ _NEXT_AUTH_COOKIE_NAMES = frozenset(
         "__Host-next-auth.session-token",
     }
 )
+# A saved session shows up within seconds; past this, hidden Chrome gives up
+# so the caller can open a window instead of waiting out the full SSO timeout.
+_HIDDEN_SESSION_TIMEOUT_S = 10
 
 
 class BrowserAuthError(ValueError):
@@ -55,14 +58,18 @@ def _cookies_to_header(page: Page, target_url: str) -> str | None:
     return f"Cookie: {'; '.join(cookie_pairs)}"
 
 
+def _is_next_auth_session_cookie(name: str) -> bool:
+    # NextAuth splits a large session token into `<name>.0`, `<name>.1`, ...
+    base, _, chunk = name.rpartition(".")
+    return name in _NEXT_AUTH_COOKIE_NAMES or (
+        chunk.isdigit() and base in _NEXT_AUTH_COOKIE_NAMES
+    )
+
+
 def _has_auth_session(page: Page, target_url: str) -> bool:
     """Return True when NextAuth session cookies are present for the target."""
     cookies = page.context.cookies([target_url])
-    return any(cookie["name"] in _NEXT_AUTH_COOKIE_NAMES for cookie in cookies)
-
-
-def _has_any_cookies(page: Page, target_url: str) -> bool:
-    return bool(page.context.cookies([target_url]))
+    return any(_is_next_auth_session_cookie(cookie["name"]) for cookie in cookies)
 
 
 def _wait_for_target_session(
@@ -75,7 +82,8 @@ def _wait_for_target_session(
 ) -> None:
     """Navigate to the target and wait until SSO produces a usable session."""
     page.goto(target_url, wait_until="load", timeout=LOGIN_TIMEOUT_MS)
-    deadline = time.time() + LOGIN_TIMEOUT_MS / 1000
+    timeout_s = LOGIN_TIMEOUT_MS / 1000 if headed else _HIDDEN_SESSION_TIMEOUT_S
+    deadline = time.time() + timeout_s
 
     if headed:
         logger.info(
@@ -105,14 +113,18 @@ def _wait_for_target_session(
             )
         elif _has_auth_session(page, target_url):
             return
-        elif not headed and _has_any_cookies(page, target_url):
-            return
         time.sleep(0.5)
 
-    msg = (
-        "Timed out waiting for browser SSO login. "
-        "Re-run with --headed and complete SSO in Chrome."
-    )
+    if headed:
+        msg = (
+            "Timed out waiting for browser SSO login. "
+            "Re-run with --headed and complete SSO in Chrome."
+        )
+    else:
+        msg = (
+            "No signed-in session found in the saved browser profile. "
+            "Re-run with --headed to complete login in system Chrome."
+        )
     raise BrowserAuthError(msg)
 
 

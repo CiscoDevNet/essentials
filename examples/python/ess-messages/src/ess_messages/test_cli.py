@@ -63,8 +63,16 @@ def sources():
         patch("ess_messages.cli.GraphClient", return_value=outlook),
         patch("ess_messages.cli.WebexClient", return_value=webex),
         patch("ess_messages.cli.get_access_token", return_value="tok"),
+        patch(
+            "ess_messages.cli.get_outlook_sign_in_hint", return_value=None
+        ) as outlook_hint,
     ):
-        yield {"outlook": outlook, "webex": webex, "states": states}
+        yield {
+            "outlook": outlook,
+            "webex": webex,
+            "states": states,
+            "outlook_hint": outlook_hint,
+        }
 
 
 def _lines(output: str) -> list[dict]:
@@ -197,6 +205,16 @@ def test_auth_status_reports_each_source_without_fetching(sources):
     assert records[0]["hint"] == "ess-outlook login"
     sources["outlook"].list_messages.assert_not_called()
     sources["webex"].list_messages.assert_not_called()
+
+
+def test_auth_status_keeps_the_graph_explorer_hint(sources):
+    sources["states"]["outlook"] = OutlookAuthState.SIGNED_OUT
+    sources["outlook_hint"].return_value = "ess-outlook login --graph-explorer"
+    result = CliRunner().invoke(cli, ["--auth-status"])
+
+    assert result.exit_code == _EXIT_AUTH
+    outlook = next(r for r in _lines(result.stdout) if r["source"] == "outlook")
+    assert outlook["hint"] == "ess-outlook login --graph-explorer"
 
 
 def test_auth_status_ok_exits_0(sources):

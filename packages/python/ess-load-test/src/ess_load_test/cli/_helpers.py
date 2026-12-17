@@ -237,10 +237,9 @@ def browser_login_command_factory(app_config: AppConfig):
         help="Target base URL (scheme + host).",
     )
     @click.option(
-        "--headed/--headless",
-        default=True,
-        show_default=True,
-        help="Show system Chrome (use --headless only with a saved profile).",
+        "--headed",
+        is_flag=True,
+        help="Show system Chrome. [default: only when SSO login is required]",
     )
     @click.option(
         "--browser-profile-dir",
@@ -252,14 +251,29 @@ def browser_login_command_factory(app_config: AppConfig):
         headed: bool,
         browser_profile_dir: str | None,
     ) -> None:
-        """Open system Chrome, complete SSO, and save the session profile."""
-        try:
+        """Complete SSO in system Chrome and save the session profile.
+
+        Without --headed, a saved session is refreshed with no window, and
+        Chrome opens only when SSO login is required.
+        """
+        profile_dir = _browser_profile_dir(app_config, browser_profile_dir)
+
+        def login(*, show: bool) -> None:
             establish_browser_session(
                 url,
-                headed=headed,
-                profile_dir=_browser_profile_dir(app_config, browser_profile_dir),
+                headed=show,
+                profile_dir=profile_dir,
                 extra_auth_domains=app_config.extra_auth_domains,
             )
+
+        try:
+            try:
+                login(show=headed)
+            except BrowserAuthError:
+                if headed:
+                    raise
+                click.echo("SSO login required — opening system Chrome ...", err=True)
+                login(show=True)
         except BrowserAuthError as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo("OK: browser session established")

@@ -11,18 +11,16 @@ from dataclasses import dataclass
 
 import psycopg
 
-from .connection import Target
+from .connection import Connector, Target
 from .exceptions import PreflightError
-from .naming import ROLE_KINDS, Names
+from .naming import Names
 from .options import CreateOptions
+from .scope import MANAGED_SUPERUSER_ROLES, Inspector, Scope, resolve_create_scope
 from .sinks import SecretSink
 from .sql import catalog
 from .sql.database import Extension, ReaderGuards
 
 MIN_SERVER_VERSION = 160000
-
-_MANAGED_SUPERUSER_ROLES = ["rds_superuser", "azure_pg_admin", "cloudsqlsuperuser"]
-
 
 # === The lock ===
 
@@ -74,7 +72,7 @@ class AdminFacts:
 def admin_facts(conn: psycopg.Connection, ssl: str) -> AdminFacts:
     """Read the admin's attributes and the server version."""
     row = conn.execute(
-        catalog.ADMIN_FACTS, {"managed_superusers": _MANAGED_SUPERUSER_ROLES}
+        catalog.ADMIN_FACTS, {"managed_superusers": MANAGED_SUPERUSER_ROLES}
     ).fetchone()
     if row is None:
         msg = "Could not read the connecting role from pg_roles."
@@ -93,12 +91,13 @@ def admin_facts(conn: psycopg.Connection, ssl: str) -> AdminFacts:
     )
 
 
-def require_capability(facts: AdminFacts) -> None:
-    """Superuser, or both `CREATEDB` and `CREATEROLE`."""
-    if facts.superuser or (facts.createdb and facts.createrole):
+def require_capability(facts: AdminFacts, *, createdb: bool = True) -> None:
+    """Superuser, or `CREATEROLE` plus `CREATEDB` when a database is created."""
+    if facts.superuser or (facts.createrole and (facts.createdb or not createdb)):
         return
+    needs = "both CREATEDB and CREATEROLE" if createdb else "CREATEROLE"
     msg = (
-        f"{facts.user!r} needs SUPERUSER, or both CREATEDB and CREATEROLE "
+        f"{facts.user!r} needs SUPERUSER, or {needs} "
         f"(createdb: {_yes_no(facts.createdb)}, "
         f"createrole: {_yes_no(facts.createrole)})."
     )
@@ -123,78 +122,6 @@ def neutralize_self_grant(conn: psycopg.Connection, facts: AdminFacts) -> None:
 
 
 # === The target ===
-
-
-@dataclass(frozen=True)
-class RoleState:
-    """One existing derived role, as found in the catalog."""
-
-    kind: str
-    name: str
-    can_login: bool
-    cluster_attributes: tuple[str, ...]
-    run_id: str | None
-
-
-@dataclass(frozen=True)
-class DatabaseState:
-    """The existing database, as found in the catalog."""
-
-    oid: int
-    owner: str
-    allow_connections: bool
-    public_connect: bool
-
-
-def inspect_roles(conn: psycopg.Connection, names: Names) -> dict[str, RoleState]:
-    """The derived roles that exist, by kind."""
-    rows = conn.execute(catalog.ROLES, {"roles": list(names.roles)}).fetchall()
-    found: dict[str, RoleState] = {}
-    for row in rows:
-        kind = names.kind_of(row.rolname)
-        held = {
-            "SUPERUSER": row.rolsuper,
-            "CREATEDB": row.rolcreatedb,
-            "CREATEROLE": row.rolcreaterole,
-            "REPLICATION": row.rolreplication,
-            "BYPASSRLS": row.rolbypassrls,
-        }
-        found[kind] = RoleState(
-            kind=kind,
-            name=row.rolname,
-            can_login=row.rolcanlogin,
-            cluster_attributes=tuple(name for name, has in held.items() if has),
-            run_id=names.run_id_from_marker(row.marker),
-        )
-    return {kind: found[kind] for kind in ROLE_KINDS if kind in found}
-
-
-def inspect_database(conn: psycopg.Connection, names: Names) -> DatabaseState | None:
-    """The database's owner, `datallowconn`, and `PUBLIC` `CONNECT`, or None."""
-    row = conn.execute(catalog.DATABASE, {"database": names.database}).fetchone()
-    if row is None:
-        return None
-    return DatabaseState(
-        oid=row.oid,
-        owner=row.owner,
-        allow_connections=row.datallowconn,
-        public_connect=row.public_connect,
-    )
-
-
-def require_nothing_exists(conn: psycopg.Connection, names: Names) -> None:
-    """Refuse an existing database or role; `create` never adopts one."""
-    found: list[str] = []
-    if inspect_database(conn, names) is not None:
-        found.append(f"database {names.database}")
-    found.extend(f"role {state.name}" for state in inspect_roles(conn, names).values())
-    if found:
-        msg = (
-            f"Already exists: {', '.join(found)}. create never reuses an existing "
-            f"database or role. If an earlier run left these, run "
-            f"`ess-postgres-provision teardown {names.base}` first."
-        )
-        raise PreflightError(msg)
 
 
 def require_template0_utf8(conn: psycopg.Connection) -> None:
@@ -225,7 +152,7 @@ def resolve_extensions(
         if not trusted and not (facts.superuser or facts.managed_superuser):
             msg = (
                 f"Extension {name!r} is not trusted, so it needs a superuser or a "
-                f"member of {', '.join(_MANAGED_SUPERUSER_ROLES)}; {facts.user!r} "
+                f"member of {', '.join(MANAGED_SUPERUSER_ROLES)}; {facts.user!r} "
                 "is neither."
             )
             raise PreflightError(msg)
@@ -265,25 +192,41 @@ def require_signal_backend(facts: AdminFacts) -> None:
 
 def preflight_create(
     conn: psycopg.Connection,
+    connector: Connector,
     names: Names,
     facts: AdminFacts,
     options: CreateOptions,
-    sinks: Sequence[SecretSink],
-) -> list[Extension]:
+) -> tuple[Scope, list[Extension]]:
     """Every `create` check after the lock, in order, before any write.
 
+    The sinks are checked afterwards, by the caller, because where they
+    write depends on whether the database already existed.
+
     Returns:
-        The requested extensions, each marked trusted or not.
+        What the run acts on, and the requested extensions, each marked
+        trusted or not.
     """
-    require_capability(facts)
+    require_capability(facts, createdb="owner" in options.kinds)
     require_version(facts)
-    require_nothing_exists(conn, names)
-    require_template0_utf8(conn)
+    scope = resolve_create_scope(
+        Inspector(conn, connector, facts.user),
+        names,
+        options.kinds,
+        options.table_owners,
+    )
+    if scope.database_exists and options.extensions:
+        msg = (
+            f"--extension installs into a new database only; {names.database} "
+            "already exists. Install extensions there by hand."
+        )
+        raise PreflightError(msg)
+    if not scope.database_exists:
+        require_template0_utf8(conn)
     extensions = resolve_extensions(conn, options.extensions, facts)
-    validate_reader_guards(conn, options.guards)
-    check_sinks(sinks)
+    if "reader" in scope.kinds:
+        validate_reader_guards(conn, options.guards)
     neutralize_self_grant(conn, facts)
-    return extensions
+    return scope, extensions
 
 
 # === The header ===

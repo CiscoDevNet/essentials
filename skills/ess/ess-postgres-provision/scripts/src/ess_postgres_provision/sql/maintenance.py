@@ -6,8 +6,9 @@ from collections.abc import Mapping
 
 from psycopg import sql
 
-from ..naming import ROLE_KINDS, Names
-from . import Runner, Statement, identifier, identifiers, password_clause
+from ..naming import Names
+from ..scope import Scope
+from . import Runner, Statement, acting_as, identifier, identifiers, password_clause
 
 _ROLE_ATTRIBUTES = sql.SQL(
     "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT"
@@ -15,18 +16,23 @@ _ROLE_ATTRIBUTES = sql.SQL(
 
 
 def role_statements(
-    names: Names, verifiers: Mapping[str, str], run_id: str, admin: str
+    names: Names,
+    scope: Scope,
+    verifiers: Mapping[str, str],
+    run_id: str,
+    admin: str,
 ) -> list[Statement]:
-    """The single transaction that creates all four roles with their markers.
+    """The single transaction that creates the selected roles with their markers.
 
     Args:
         names: The derived names.
+        scope: What the run acts on.
         verifiers: SCRAM verifier per role kind.
         run_id: The run ID stamped into every marker.
         admin: The provisioning role.
     """
     statements: list[Statement] = []
-    for kind in ROLE_KINDS:
+    for kind in scope.kinds:
         role = names.role(kind)
         sent, shown = password_clause(verifiers[kind])
         create = sql.SQL("CREATE ROLE {} {} {}")
@@ -47,25 +53,46 @@ def role_statements(
                 f"mark role {role}",
             )
         )
-    statements.extend(membership_statements(names, admin))
+    statements.extend(membership_statements(names, scope, admin))
     return statements
 
 
-def membership_statements(names: Names, admin: str) -> list[Statement]:
-    """Owner joins migrations; the admin may `SET ROLE` to the owner.
+def membership_statements(names: Names, scope: Scope, admin: str) -> list[Statement]:
+    """The memberships each mode needs.
 
-    Every option is stated so `INHERIT` and `NOINHERIT` admins get the same grant.
+    MANAGED: the owner joins migrations, and the admin may `SET ROLE` to the
+    owner. UNMANAGED: migrations may `SET ROLE` to the table owner but does
+    not inherit it, so a migration tool that forgets to switch fails loudly
+    instead of creating tables the app cannot use.
+
+    Every option is stated so `INHERIT` and `NOINHERIT` roles get the same grant.
     """
-    return [
-        Statement(
-            Runner.ADMIN,
-            sql.SQL("GRANT {} TO {} WITH INHERIT TRUE, SET TRUE").format(
-                identifier(names.migrations), identifier(names.owner)
-            ),
-            "grant migrations to owner",
-        ),
-        grant_owner_to_admin(names, admin),
-    ]
+    statements: list[Statement] = []
+    if not scope.managed:
+        if "migrations" in scope.kinds:
+            statements.append(
+                Statement(
+                    Runner.ADMIN,
+                    sql.SQL("GRANT {} TO {} WITH INHERIT FALSE, SET TRUE").format(
+                        identifier(scope.table_owners[0]),
+                        identifier(names.migrations),
+                    ),
+                    "grant table owner to migrations",
+                )
+            )
+        return statements
+    if "migrations" in scope.kinds:
+        statements.append(
+            Statement(
+                Runner.ADMIN,
+                sql.SQL("GRANT {} TO {} WITH INHERIT TRUE, SET TRUE").format(
+                    identifier(names.migrations), identifier(names.owner)
+                ),
+                "grant migrations to owner",
+            )
+        )
+    statements.append(grant_owner_to_admin(names, admin))
+    return statements
 
 
 def grant_owner_to_admin(names: Names, admin: str) -> Statement:
@@ -90,28 +117,37 @@ def create_database_statement(names: Names) -> Statement:
     )
 
 
-def connect_statements(names: Names, admin: str) -> list[Statement]:
-    """Grant `CONNECT` to the four roles and the admin, then close it to `PUBLIC`.
+def connect_statements(names: Names, scope: Scope, admin: str) -> list[Statement]:
+    """Grant `CONNECT` to the selected roles; close it to `PUBLIC` on a new database.
 
-    The admin's own grant comes first so later connections can always open
-    the database.
+    In a managed database the admin is granted `CONNECT` too, first, so later
+    connections can always open the database. An unmanaged database keeps its
+    own `CONNECT` settings; preflight checked the admin can already connect.
     """
-    return [
-        Statement(
-            Runner.OWNER,
+    grantees = list(names.roles_of(scope.kinds))
+    if scope.managed:
+        grantees.append(admin)
+    statements = [
+        acting_as(
+            scope.database_owner,
             sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                identifier(names.database), identifiers([*names.roles, admin])
+                identifier(names.database), identifiers(grantees)
             ),
             "grant connect",
-        ),
-        Statement(
-            Runner.OWNER,
-            sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(
-                identifier(names.database)
-            ),
-            "revoke connect from public",
-        ),
+            managed=scope.managed,
+        )
     ]
+    if not scope.database_exists:
+        statements.append(
+            Statement(
+                Runner.OWNER,
+                sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(
+                    identifier(names.database)
+                ),
+                "revoke connect from public",
+            )
+        )
+    return statements
 
 
 def revoke_owner_from_admin(names: Names, admin: str) -> Statement:

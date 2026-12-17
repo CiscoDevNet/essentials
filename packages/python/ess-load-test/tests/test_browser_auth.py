@@ -1,5 +1,6 @@
 """Tests for browser-based SSO auth."""
 
+import itertools
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -9,6 +10,7 @@ from ess_load_test.auth.browser import (
     _authorization_from_request,
     _cookies_to_header,
     _has_auth_session,
+    establish_browser_session,
     fetch_auth_header_via_browser,
 )
 
@@ -63,6 +65,32 @@ def test_has_auth_session_detects_nextauth_cookie() -> None:
 def test_has_auth_session_ignores_unrelated_cookies() -> None:
     page = MagicMock()
     page.context.cookies.return_value = [{"name": "analytics", "value": "x"}]
+
+    assert _has_auth_session(page, "https://app.example.com") is False
+
+
+def test_has_auth_session_detects_chunked_nextauth_cookie() -> None:
+    page = MagicMock()
+    page.context.cookies.return_value = [
+        {"name": "__Secure-next-auth.session-token.0", "value": "part0"},
+        {"name": "__Secure-next-auth.session-token.1", "value": "part1"},
+    ]
+
+    assert _has_auth_session(page, "https://app.example.com") is True
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "next-auth.csrf-token",
+        "next-auth.session-token.x",
+        "next-auth.session-token.",
+        "my-next-auth.session-token.0",
+    ],
+)
+def test_has_auth_session_ignores_look_alike_cookies(name: str) -> None:
+    page = MagicMock()
+    page.context.cookies.return_value = [{"name": name, "value": "x"}]
 
     assert _has_auth_session(page, "https://app.example.com") is False
 
@@ -170,6 +198,83 @@ def test_extra_auth_domains_mark_the_login_page_as_sso(
             headed=False,
             extra_auth_domains=("login.corp.example.net",),
         )
+
+
+def _hidden_page_on_target(
+    mock_session_cls: MagicMock, mock_time: MagicMock, cookies: list[dict]
+) -> None:
+    mock_time.time.side_effect = itertools.count()
+    mock_session = MagicMock()
+    mock_session_cls.return_value.__enter__.return_value = mock_session
+    mock_session_cls.is_auth_redirect.return_value = False
+    mock_page = MagicMock()
+    mock_session.new_page.return_value = mock_page
+    mock_page.url = "https://app.example.com/signin"
+    mock_page.context.cookies.return_value = cookies
+
+
+@patch("ess_load_test.auth.browser.time")
+@patch("ess_load_test.auth.browser.BrowserSession")
+def test_hidden_login_rejects_profile_with_only_non_session_cookies(
+    mock_session_cls: MagicMock,
+    mock_time: MagicMock,
+) -> None:
+    _hidden_page_on_target(
+        mock_session_cls,
+        mock_time,
+        [
+            {"name": "next-auth.csrf-token", "value": "csrf"},
+            {"name": "analytics", "value": "x"},
+        ],
+    )
+
+    with pytest.raises(BrowserAuthError, match="No signed-in session"):
+        establish_browser_session(
+            "https://app.example.com",
+            profile_dir=_PROFILE_DIR,
+            headed=False,
+        )
+
+
+@patch("ess_load_test.auth.browser.time")
+@patch("ess_load_test.auth.browser.BrowserSession")
+def test_hidden_login_accepts_saved_nextauth_session(
+    mock_session_cls: MagicMock,
+    mock_time: MagicMock,
+) -> None:
+    _hidden_page_on_target(
+        mock_session_cls,
+        mock_time,
+        [{"name": "__Secure-next-auth.session-token", "value": "token"}],
+    )
+
+    establish_browser_session(
+        "https://app.example.com",
+        profile_dir=_PROFILE_DIR,
+        headed=False,
+    )
+
+
+@patch("ess_load_test.auth.browser.time")
+@patch("ess_load_test.auth.browser.BrowserSession")
+def test_hidden_login_accepts_chunked_nextauth_session(
+    mock_session_cls: MagicMock,
+    mock_time: MagicMock,
+) -> None:
+    _hidden_page_on_target(
+        mock_session_cls,
+        mock_time,
+        [
+            {"name": "__Secure-next-auth.session-token.0", "value": "part0"},
+            {"name": "__Secure-next-auth.session-token.1", "value": "part1"},
+        ],
+    )
+
+    establish_browser_session(
+        "https://app.example.com",
+        profile_dir=_PROFILE_DIR,
+        headed=False,
+    )
 
 
 def test_fetch_auth_header_via_browser_requires_target_url() -> None:

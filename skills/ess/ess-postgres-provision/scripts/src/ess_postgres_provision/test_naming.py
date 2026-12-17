@@ -4,7 +4,12 @@ import pytest
 
 from ess_postgres_provision.conftest import RUN_ID
 from ess_postgres_provision.exceptions import InvalidNameError
-from ess_postgres_provision.naming import derive_names
+from ess_postgres_provision.naming import (
+    Marker,
+    derive_names,
+    ordered_kinds,
+    with_existing,
+)
 
 _MAX_IDENTIFIER_BYTES = 63
 
@@ -51,10 +56,17 @@ def test_reserved_names_are_refused(base: str) -> None:
         derive_names(base)
 
 
-def test_marker_round_trips_its_run_id() -> None:
-    names = derive_names("billing")
+@pytest.mark.parametrize(
+    ("database", "expected"),
+    [(None, "billing"), ("odd:name", "odd:name")],
+    ids=["own database", "database with a colon"],
+)
+def test_marker_round_trips_its_run_id_and_database(
+    database: str | None, expected: str
+) -> None:
+    names = with_existing(derive_names("billing"), database, None)
 
-    assert names.run_id_from_marker(names.marker(RUN_ID)) == RUN_ID
+    assert names.parse_marker(names.marker(RUN_ID)) == Marker(RUN_ID, expected)
 
 
 @pytest.mark.parametrize(
@@ -62,24 +74,67 @@ def test_marker_round_trips_its_run_id() -> None:
     [
         None,
         "made by hand",
-        f"ess-postgres-provision:billing_x:{RUN_ID}",
-        "ess-postgres-provision:billing:not-a-run-id",
-        f"ess-postgres-provision:billing:{RUN_ID}:extra",
-        f"ess-postgres-provision:billing:{RUN_ID}\n",
+        f"ess-postgres-provision:billing_x:{RUN_ID}:billing",
+        "ess-postgres-provision:billing:not-a-run-id:billing",
+        f"ess-postgres-provision:billing:{RUN_ID}",
+        f"ess-postgres-provision:billing:{RUN_ID}:",
     ],
     ids=[
         "none",
         "other text",
         "other base",
         "bad run id",
-        "trailing text",
-        "trailing newline",
+        "no database",
+        "empty database",
     ],
 )
-def test_anything_but_this_bases_marker_has_no_run_id(comment: str | None) -> None:
-    assert derive_names("billing").run_id_from_marker(comment) is None
+def test_anything_but_this_bases_marker_is_no_marker(comment: str | None) -> None:
+    assert derive_names("billing").parse_marker(comment) is None
 
 
 def test_kind_of_rejects_a_role_from_another_base() -> None:
     with pytest.raises(ValueError, match="not a role derived from 'billing'"):
         derive_names("billing").kind_of("payroll_app")
+
+
+def test_an_existing_database_keeps_its_names_and_the_roles_keep_the_base() -> None:
+    names = with_existing(derive_names("myapp"), "Legacy DB", "public")
+
+    assert (names.database, names.schema, names.search_path) == (
+        "Legacy DB",
+        "public",
+        "public",
+    )
+    assert names.overridden
+    assert names.reader == "myapp_reader"
+
+
+def test_naming_the_base_itself_is_no_override() -> None:
+    names = with_existing(derive_names("billing"), "billing", "billing")
+
+    assert not names.overridden
+    assert names.search_path == "billing, public"
+
+
+@pytest.mark.parametrize(
+    ("database", "schema", "message"),
+    [
+        ("template1", None, "reserved by PostgreSQL"),
+        ("", None, "--database must be 1 to 63 bytes"),
+        (None, "pg_catalog", "system schema"),
+        (None, "information_schema", "system schema"),
+        (None, "x" * 64, "--schema must be 1 to 63 bytes"),
+    ],
+    ids=["reserved", "empty", "pg schema", "information schema", "too long"],
+)
+def test_unusable_existing_names_are_refused(
+    database: str | None, schema: str | None, message: str
+) -> None:
+    with pytest.raises(InvalidNameError, match=message):
+        with_existing(derive_names("myapp"), database, schema)
+
+
+def test_ordered_kinds_dedupes_into_role_order_and_rejects_unknowns() -> None:
+    assert ordered_kinds(["reader", "owner", "reader"]) == ("owner", "reader")
+    with pytest.raises(ValueError, match="admin"):
+        ordered_kinds(["admin"])

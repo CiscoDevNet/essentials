@@ -14,23 +14,30 @@ from .connection import MAINTENANCE_DATABASE, Connector, ssl_description, url_ss
 from .credentials import Delivery, LiveFlag, role_secrets, run_and_deliver
 from .exceptions import PreflightError, ProvisioningError
 from .interrupts import interrupts_ignored, sigterm_raises
-from .naming import ROLE_KINDS, Names
+from .naming import Names, ordered_kinds
 from .options import RotateOptions, TeardownOptions
 from .passwords import generate_role_passwords
 from .preflight import (
     AdminFacts,
-    DatabaseState,
-    RoleState,
     acquire_lock,
     admin_facts,
     check_sinks,
     header,
-    inspect_database,
-    inspect_roles,
     require_signal_backend,
     require_version,
 )
-from .provision import recovery_command
+from .recovery import recovery_command, role_flags
+from .removal import remove_roles
+from .scope import (
+    DatabaseState,
+    Mode,
+    RoleState,
+    classify,
+    default_kinds,
+    inspect_database,
+    inspect_roles,
+    require_marked,
+)
 from .sinks import (
     DeliveryReport,
     Outcome,
@@ -65,37 +72,19 @@ _SAMPLE_LIMIT = 5
 def require_provenance(
     names: Names, roles: Mapping[str, RoleState], database: DatabaseState | None
 ) -> None:
-    """Every role carries the marker with one run ID, and the owner owns the database.
+    """Every role carries this base's marker for this database, which the owner owns.
+
+    Roles added later carry run IDs of their own, so run IDs may differ.
 
     Raises:
         PreflightError: Naming the role or database that fails.
     """
-    unmarked = [state.name for state in roles.values() if state.run_id is None]
-    if unmarked:
-        msg = (
-            f"Refusing: {', '.join(unmarked)} exists but was not created by "
-            "ess-postgres-provision (no marker). Inspect it by hand."
-        )
-        raise PreflightError(msg)
-    run_ids = sorted({str(state.run_id) for state in roles.values()})
-    if len(run_ids) > 1:
-        msg = (
-            f"Refusing: the roles for {names.base!r} come from different runs "
-            f"({', '.join(run_ids)})."
-        )
-        raise PreflightError(msg)
-    elevated = [
-        f"{state.name} ({', '.join(state.cluster_attributes)})"
-        for state in roles.values()
-        if state.cluster_attributes
-    ]
-    if elevated:
-        msg = f"Refusing: {', '.join(elevated)} holds cluster attributes."
-        raise PreflightError(msg)
+    require_marked(names, roles.values())
     if database is not None and database.owner != names.owner:
         msg = (
             f"Refusing: database {names.database} is owned by {database.owner}, "
-            f"not {names.owner}."
+            f"not {names.owner}. To remove only roles this tool added to it, "
+            "pass --role."
         )
         raise PreflightError(msg)
 
@@ -117,26 +106,29 @@ def rotate(
         DeliveryError: No sink received the new passwords.
     """
     target = connector.target
-    kinds = list(dict.fromkeys(options.kinds))
-    rotated_roles = ", ".join(names.role(kind) for kind in kinds)
-    context = SinkContext(
-        base=names.base,
-        host=target.host,
-        target=target.display,
-        run_id=uuid4().hex,
-        outcome=Outcome.ROTATED,
-        timestamp=datetime.now(UTC),
-        notes=(f"Rotated: {rotated_roles}",),
-    )
+    run_id = uuid4().hex
+    started = datetime.now(UTC)
     delivery = options.delivery
-    sinks = build_sinks(delivery.sink_names, delivery.sink_paths, context)
-    failed_sinks = build_failed_sinks(delivery.sink_names, delivery.sink_paths, context)
 
     with connector.connect(MAINTENANCE_DATABASE) as maintenance:
         acquire_lock(maintenance, names)
         facts = admin_facts(maintenance, ssl_description(maintenance))
         require_version(facts)
-        _require_rotatable(maintenance, names, kinds)
+        kinds = _require_rotatable(maintenance, names, options.kinds)
+        rotated_roles = ", ".join(names.roles_of(kinds))
+        context = SinkContext(
+            base=names.base,
+            host=target.host,
+            target=target.display,
+            run_id=run_id,
+            outcome=Outcome.ROTATED,
+            timestamp=started,
+            notes=(f"Rotated: {rotated_roles}",),
+        )
+        sinks = build_sinks(delivery.sink_names, delivery.sink_paths, context)
+        failed_sinks = build_failed_sinks(
+            delivery.sink_names, delivery.sink_paths, context
+        )
         check_sinks([*sinks, *failed_sinks])
         passwords = generate_role_passwords(maintenance, names, kinds, delivery.digits)
         verifiers = {kind: password.verifier for kind, password in passwords.items()}
@@ -162,7 +154,7 @@ def rotate(
                 context=context,
                 recovery=(
                     "the passwords may or may not have changed; rerun "
-                    f"{recovery_command('rotate', target, names, _role_flags(kinds))}"
+                    f"{recovery_command('rotate', target, names, role_flags(kinds))}"
                 ),
             ),
         )
@@ -170,29 +162,35 @@ def rotate(
     return report
 
 
-def _role_flags(kinds: Sequence[str]) -> list[str]:
-    """`--role` per kind, or nothing when all four rotate, as they do by default."""
-    if set(kinds) == set(ROLE_KINDS):
-        return []
-    return [flag for kind in kinds for flag in ("--role", kind)]
-
-
 def _require_rotatable(
-    conn: psycopg.Connection, names: Names, kinds: Sequence[str]
-) -> None:
+    conn: psycopg.Connection, names: Names, kinds: Sequence[str] | None
+) -> tuple[str, ...]:
+    """The kinds to rotate: as asked, or every role the database has.
+
+    Raises:
+        PreflightError: The database or a role is missing, or a role fails
+            the provenance checks.
+    """
     roles = inspect_roles(conn, names)
     database = inspect_database(conn, names)
     if database is None:
         msg = f"Database {names.database} does not exist; run create first."
         raise PreflightError(msg)
-    missing = [names.role(kind) for kind in kinds if kind not in roles]
+    mode = classify(names, database, roles)
+    selected = default_kinds(mode, roles) if kinds is None else ordered_kinds(kinds)
+    if not selected:
+        msg = f"No roles for {names.base!r} exist in {names.database}."
+        raise PreflightError(msg)
+    missing = [names.role(kind) for kind in selected if kind not in roles]
     if missing:
         msg = (
-            f"Cannot rotate {', '.join(missing)}: no such role. "
-            "Run teardown, then create."
+            f"Cannot rotate {', '.join(missing)}: no such role. Add it with "
+            "create --role, or run teardown, then create."
         )
         raise PreflightError(msg)
-    require_provenance(names, {kind: roles[kind] for kind in kinds}, database)
+    chosen = {kind: roles[kind] for kind in selected}
+    require_provenance(names, chosen, database if mode is Mode.MANAGED else None)
+    return selected
 
 
 def _stale_note(names: Names, kinds: Sequence[str], context: SinkContext) -> str:
@@ -212,6 +210,8 @@ def teardown(
 ) -> list[str]:
     """Drop what `create` built, from whatever state it left.
 
+    With `options.kinds`, drop only those roles and leave the database alone.
+
     Returns:
         One line per thing dropped; empty for a dry run or when nothing exists.
 
@@ -221,6 +221,8 @@ def teardown(
         ProvisioningError: A drop failed. The database is left accepting
             connections.
     """
+    if options.kinds is not None:
+        return remove_roles(connector, names, options.kinds, ui)
     with connector.connect(MAINTENANCE_DATABASE) as maintenance:
         acquire_lock(maintenance, names)
         facts = admin_facts(maintenance, ssl_description(maintenance))

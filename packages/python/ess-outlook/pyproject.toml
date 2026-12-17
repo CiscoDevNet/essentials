@@ -1,7 +1,7 @@
 [project]
 name = "ess-outlook"
 version = "0.1.0"
-description = "CLI tool for reading and managing Microsoft Outlook emails via Microsoft Graph"
+description = "CLI tool for reading and managing Microsoft Outlook email, and reading calendars, via Microsoft Graph"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
@@ -15,12 +15,16 @@ dependencies = [
     "requests>=2.31.0",
 ]
 
+[project.optional-dependencies]
+graph-explorer = ["ess-microsoft-graph-explorer"]
+
 [project.scripts]
 ess-outlook = "ess_outlook.__main__:main"
 
 [tool.uv.sources]
 ess-cli = { workspace = true }
 ess-dirs = { workspace = true }
+ess-microsoft-graph-explorer = { workspace = true }
 
 [dependency-groups]
 dev = [

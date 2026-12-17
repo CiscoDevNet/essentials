@@ -158,7 +158,7 @@ class FakeServer:
         return [
             text
             for text in self.texts()
-            if text not in reads and not text.startswith("SELECT")
+            if text not in reads and not text.startswith(("SELECT", "WITH"))
         ]
 
 
@@ -192,8 +192,13 @@ def admin_facts_row(*, superuser: bool = False, self_grant: str = "") -> Any:
     )
 
 
-def role_rows(base: str, run_id: str = RUN_ID) -> list[Any]:
-    """`ROLES` rows for all four derived roles, each carrying the marker."""
+def role_rows(
+    base: str, run_id: str = RUN_ID, database: str | None = None
+) -> list[Any]:
+    """`ROLES` rows for all four derived roles, each marked for `database`.
+
+    The database defaults to the one named after the base.
+    """
     return [
         row(
             rolname=f"{base}_{kind}",
@@ -203,7 +208,7 @@ def role_rows(base: str, run_id: str = RUN_ID) -> list[Any]:
             rolcreaterole=False,
             rolreplication=False,
             rolbypassrls=False,
-            marker=f"ess-postgres-provision:{base}:{run_id}",
+            marker=f"ess-postgres-provision:{base}:{run_id}:{database or base}",
         )
         for kind in ("owner", "migrations", "app", "reader")
     ]

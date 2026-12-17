@@ -1,5 +1,5 @@
 name: ess-postgres-provision
-version: 0.1.0
+version: 0.2.0
 description: Provision a Postgres database, schema, and four separated login roles
 dependencies:
   apm:

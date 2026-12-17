@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -100,13 +101,29 @@ class Env:
             if f"{self.base}_{kind}_DATABASE_PASSWORD".upper() in values
         }
 
+    def delivered_passwords(self) -> dict[str, str]:
+        """Each role kind's password, from the created and every added file."""
+        directory = data_directory(self.host)
+        paths = [
+            path
+            for path in [
+                self.credentials_file(),
+                *sorted(directory.glob(f"{self.base}.added-*.env")),
+            ]
+            if path.exists()
+        ]
+        found: dict[str, str] = {}
+        for path in paths:
+            found.update(self.passwords(path))
+        return found
+
     def connect(self, kind: str, dbname: str | None = None) -> psycopg.Connection:
         """Log in as one of the provisioned roles with its delivered password."""
         return psycopg.connect(
             host=self.host,
             port=self.port,
             user=f"{self.base}_{kind}",
-            password=self.passwords()[kind],
+            password=self.delivered_passwords()[kind],
             dbname=dbname or self.base,
             autocommit=True,
         )
@@ -257,6 +274,56 @@ def test_verify_catches_privileges_granted_after_create(env: Env) -> None:
     assert result.exit_code == 1
     assert "reader cannot write any table" in result.output
     assert "app cannot truncate any table" in result.output
+
+
+def test_verify_catches_a_role_without_its_own_connect_grant(env: Env) -> None:
+    env.ok("create", "--yes")
+    env.su.execute(
+        sql.SQL("REVOKE CONNECT ON DATABASE {} FROM {}").format(
+            sql.Identifier(env.base), sql.Identifier(f"{env.base}_reader")
+        )
+    )
+
+    result = env.run("verify")
+
+    assert result.exit_code == 1
+    assert f"no CONNECT: {env.base}_reader" in result.output
+
+
+def test_verify_does_not_count_connect_through_public(env: Env, legacy: Legacy) -> None:
+    env.ok("create", "--yes", *legacy.flags("app", "reader"))
+    env.su.execute(
+        sql.SQL("REVOKE CONNECT ON DATABASE {} FROM {}").format(
+            sql.Identifier(legacy.database), sql.Identifier(f"{env.base}_reader")
+        )
+    )
+    assert env.scalar(
+        "SELECT has_database_privilege('public', %s, 'CONNECT')", legacy.database
+    )
+
+    result = env.run("verify", *legacy.flags())
+
+    assert result.exit_code == 1
+    assert f"no CONNECT: {env.base}_reader" in result.output
+
+
+def test_verify_catches_a_table_the_owner_created(env: Env) -> None:
+    env.ok("create", "--yes")
+    with env.connect("owner") as conn:
+        conn.execute("CREATE TABLE stray (id int)")
+
+    result = env.run("verify")
+
+    assert result.exit_code == 1
+    assert f"lacks access: {env.base}.stray" in result.output
+
+
+def test_verify_the_owner_alone(env: Env) -> None:
+    env.ok("create", "--yes")
+
+    result = env.ok("verify", "--role", "owner")
+
+    assert "memberships: owner in migrations at most" in result.output
 
 
 @pytest.mark.parametrize("missing", ["schema", "reader"])
@@ -561,3 +628,566 @@ def test_rotate_twice_in_a_row_with_the_default_sink(env: Env) -> None:
         k: v for k, v in created.items() if k != app
     }
     assert set(env.passwords(rotated[-1])) == {"app"}
+
+
+# === Adding roles to a managed database ===
+
+
+@_EVERY_ADMIN
+def test_a_reader_added_later_reads_existing_and_new_tables(env: Env) -> None:
+    env.ok("create", "--yes", "--role", "owner", "--role", "migrations")
+    with env.connect("migrations") as conn:
+        conn.execute("CREATE TABLE widgets (id serial PRIMARY KEY, name text)")
+        conn.execute("INSERT INTO widgets (name) VALUES ('before')")
+
+    env.ok("create", "--yes", "--role", "reader")
+    with env.connect("migrations") as conn:
+        conn.execute("CREATE TABLE gadgets (id int)")
+
+    with env.connect("reader") as conn:
+        assert conn.execute("SELECT name FROM widgets").fetchall() == [("before",)]
+        assert conn.execute("SELECT count(*) FROM gadgets").fetchone() == (0,)
+        conn.execute("SET default_transaction_read_only = off")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("INSERT INTO widgets (name) VALUES ('reader')")
+    env.ok("verify", "--role", "owner", "--role", "migrations", "--role", "reader")
+    added = list(data_directory(env.host).glob(f"{env.base}.added-*.env"))
+    assert len(added) == 1
+    assert set(env.passwords(added[0])) == {"reader"}
+
+    env.ok("teardown", "--yes", "--role", "reader")
+
+    assert env.exists() == (
+        True,
+        [f"{env.base}_migrations", f"{env.base}_owner"],
+    )
+    with env.connect("migrations") as conn:
+        assert conn.execute("SELECT count(*) FROM widgets").fetchone() == (1,)
+        conn.execute("DROP TABLE widgets, gadgets")
+    env.ok("teardown", "--yes")
+    assert env.exists() == (False, [])
+
+
+def test_a_role_that_needs_a_missing_one_is_refused(env: Env) -> None:
+    env.ok("create", "--yes", "--role", "owner")
+
+    result = env.run("create", "--yes", "--role", "reader")
+
+    assert result.exit_code == 3
+    assert "Add --role migrations" in result.output
+    assert env.exists() == (True, [f"{env.base}_owner"])
+
+
+# === Adding roles to a database this tool did not create ===
+
+
+@dataclass(frozen=True)
+class Legacy:
+    """An existing app's database, owned and populated by its own roles."""
+
+    database: str
+    owner: str
+    table_owner: str
+
+    def flags(self, *kinds: str) -> list[str]:
+        """`--role` for each kind, plus the existing database's names."""
+        roles = [arg for kind in kinds for arg in ("--role", kind)]
+        return [
+            *roles,
+            "--database",
+            self.database,
+            "--schema",
+            "public",
+            "--table-owner",
+            self.table_owner,
+        ]
+
+
+@pytest.fixture
+def legacy(env: Env) -> Iterator[Legacy]:
+    """A database with a table in `public`, which the admin may SET ROLE into."""
+    tag = f"lg_{uuid4().hex[:10]}"
+    found = Legacy(tag, f"{tag}_owner", f"{tag}_django")
+    su = env.su
+    for role in (found.owner, found.table_owner):
+        su.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(role)))
+    try:
+        su.execute(
+            sql.SQL("CREATE DATABASE {} OWNER {}").format(
+                sql.Identifier(found.database), sql.Identifier(found.owner)
+            )
+        )
+        with _superuser_connect(found.database) as conn:
+            table_owner = sql.Identifier(found.table_owner)
+            conn.execute(
+                sql.SQL("GRANT CREATE ON SCHEMA public TO {}").format(table_owner)
+            )
+            conn.execute(sql.SQL("SET ROLE {}").format(table_owner))
+            conn.execute("CREATE TABLE orders (id serial PRIMARY KEY, name text)")
+            conn.execute("INSERT INTO orders (name) VALUES ('kept')")
+        if env.kind != _SUPERUSER:
+            for role in (found.owner, found.table_owner):
+                su.execute(
+                    sql.SQL("GRANT {} TO {} WITH SET TRUE, INHERIT FALSE").format(
+                        sql.Identifier(role), sql.Identifier(env.admin)
+                    )
+                )
+        yield found
+    finally:
+        su.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
+                sql.Identifier(found.database)
+            )
+        )
+        for role in (found.table_owner, found.owner):
+            su.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+
+
+def _orders(database: str) -> list[tuple[Any, ...]]:
+    with _superuser_connect(database) as conn:
+        return conn.execute("SELECT name FROM orders ORDER BY id").fetchall()
+
+
+@pytest.mark.parametrize("admin", [_SUPERUSER, _CREATEROLE], indirect=True)
+def test_app_and_reader_added_to_an_unmanaged_database_and_removed(
+    env: Env, legacy: Legacy
+) -> None:
+    env.ok("create", "--yes", *legacy.flags("app", "reader"))
+    with env.connect("app", legacy.database) as conn:
+        conn.execute("INSERT INTO orders (name) VALUES ('from app')")
+    with _superuser_connect(legacy.database) as conn:
+        conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.table_owner)))
+        conn.execute("CREATE TABLE invoices (id int)")
+    with env.connect("reader", legacy.database) as conn:
+        assert conn.execute("SELECT count(*) FROM orders").fetchone() == (2,)
+        assert conn.execute("SELECT count(*) FROM invoices").fetchone() == (0,)
+        conn.execute("SET default_transaction_read_only = off")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("DELETE FROM orders")
+    env.ok("rotate", "--yes", "--database", legacy.database)
+    env.ok("verify", *legacy.flags())
+    public_connect = env.scalar(
+        "SELECT has_database_privilege('public', %s, 'CONNECT')", legacy.database
+    )
+
+    env.ok(
+        "teardown",
+        "--yes",
+        "--role",
+        "app",
+        "--role",
+        "reader",
+        "--database",
+        legacy.database,
+    )
+
+    assert env.exists() == (False, [])
+    assert public_connect is True
+    assert _orders(legacy.database) == [("kept",), ("from app",)]
+    assert (
+        env.scalar(
+            "SELECT datdba::regrole::text FROM pg_database WHERE datname = %s",
+            legacy.database,
+        )
+        == legacy.owner
+    )
+
+
+def test_an_unmanaged_database_needs_its_table_owner(env: Env, legacy: Legacy) -> None:
+    result = env.run(
+        "create",
+        "--yes",
+        "--role",
+        "reader",
+        "--database",
+        legacy.database,
+        "--schema",
+        "public",
+    )
+
+    assert result.exit_code == 3
+    assert f"{legacy.table_owner} own objects there now" in result.output
+    assert env.exists() == (False, [])
+
+
+@pytest.mark.parametrize("admin", [_SUPERUSER, _CREATEROLE], indirect=True)
+def test_unmanaged_migrations_creates_tables_as_the_table_owner(
+    env: Env, legacy: Legacy
+) -> None:
+    if env.kind != _SUPERUSER:
+        env.su.execute(
+            sql.SQL("GRANT {} TO {} WITH ADMIN TRUE").format(
+                sql.Identifier(legacy.table_owner), sql.Identifier(env.admin)
+            )
+        )
+    env.ok("create", "--yes", *legacy.flags("migrations", "reader"))
+
+    with env.connect("migrations", legacy.database) as conn:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT count(*) FROM orders")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("CREATE TABLE public.stray (id int)")
+        conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.table_owner)))
+        conn.execute("ALTER TABLE orders ADD COLUMN shipped boolean")
+        conn.execute("CREATE TABLE public.shipments (id int)")
+        conn.execute("INSERT INTO orders (name) VALUES ('migrated')")
+    with _superuser_connect(legacy.database) as conn:
+        (owner,) = conn.execute(
+            "SELECT tableowner FROM pg_tables WHERE tablename = 'shipments'"
+        ).fetchone()
+    with env.connect("reader", legacy.database) as conn:
+        assert conn.execute("SELECT count(*) FROM shipments").fetchone() == (0,)
+    env.ok("verify", *legacy.flags())
+
+    env.ok("teardown", "--yes", "--role", "migrations", "--database", legacy.database)
+
+    assert owner == legacy.table_owner
+    assert env.exists() == (False, [f"{env.base}_reader"])
+    assert _orders(legacy.database) == [("kept",), ("migrated",)]
+
+
+@pytest.mark.parametrize("admin", [_CREATEROLE], indirect=True)
+def test_unmanaged_migrations_needs_admin_option_on_the_table_owner(
+    env: Env, legacy: Legacy
+) -> None:
+    result = env.run("create", "--yes", *legacy.flags("migrations"))
+
+    assert result.exit_code == 3
+    assert "WITH ADMIN TRUE, SET FALSE, INHERIT FALSE" in result.output
+    assert env.exists() == (False, [])
+
+
+@contextmanager
+def _extra_role(env: Env, legacy: Legacy, attributes: str = "") -> Iterator[str]:
+    """A role made for one test; its grants in the legacy database go with it."""
+    name = f"{legacy.database}_extra"
+    env.su.execute(
+        sql.SQL("CREATE ROLE {} {}").format(sql.Identifier(name), sql.SQL(attributes))
+    )
+    try:
+        yield name
+    finally:
+        with _superuser_connect(legacy.database) as conn:
+            conn.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(name)))
+        env.su.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(name)))
+
+
+def test_unmanaged_migrations_refuses_a_table_owner_that_reaches_a_superuser(
+    env: Env, legacy: Legacy
+) -> None:
+    with _extra_role(env, legacy, "SUPERUSER NOLOGIN") as superuser:
+        env.su.execute(
+            sql.SQL("GRANT {} TO {} WITH SET TRUE, INHERIT FALSE").format(
+                sql.Identifier(superuser), sql.Identifier(legacy.table_owner)
+            )
+        )
+
+        result = env.run("create", "--yes", *legacy.flags("migrations"))
+
+    assert result.exit_code == 3
+    assert f"{legacy.table_owner} can become or inherits from {superuser}" in (
+        result.output
+    )
+    assert env.exists() == (False, [])
+
+
+def test_unmanaged_migrations_refuses_a_set_then_inherit_chain(
+    env: Env, legacy: Legacy
+) -> None:
+    with _extra_role(env, legacy, "NOLOGIN") as relay:
+        env.su.execute(
+            sql.SQL("GRANT {} TO {} WITH SET TRUE, INHERIT FALSE").format(
+                sql.Identifier(relay), sql.Identifier(legacy.table_owner)
+            )
+        )
+        env.su.execute(
+            sql.SQL(
+                "GRANT pg_read_server_files TO {} WITH SET FALSE, INHERIT TRUE"
+            ).format(sql.Identifier(relay))
+        )
+
+        result = env.run("create", "--yes", *legacy.flags("migrations"))
+
+    assert result.exit_code == 3
+    assert "inherits from pg_read_server_files" in result.output
+    assert env.exists() == (False, [])
+
+
+def test_unmanaged_migrations_refuses_admin_option_on_a_superuser_equivalent(
+    env: Env, legacy: Legacy
+) -> None:
+    env.su.execute(
+        sql.SQL(
+            "GRANT pg_read_server_files TO {} WITH ADMIN TRUE, SET FALSE, INHERIT FALSE"
+        ).format(sql.Identifier(legacy.table_owner))
+    )
+
+    result = env.run("create", "--yes", *legacy.flags("migrations"))
+
+    assert result.exit_code == 3
+    assert "inherits from pg_read_server_files" in result.output
+    assert env.exists() == (False, [])
+
+
+def test_rotate_refuses_roles_created_for_another_database(
+    env: Env, legacy: Legacy
+) -> None:
+    env.ok("create", "--yes")
+    database = sql.Identifier(legacy.database)
+    for kind in ROLE_KINDS:
+        role = sql.Identifier(f"{env.base}_{kind}")
+        env.su.execute(
+            sql.SQL("ALTER ROLE {} IN DATABASE {} SET search_path = public").format(
+                role, database
+            )
+        )
+        env.su.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(database, role)
+        )
+    before = env.verifiers()
+
+    result = env.run("rotate", "--yes", "--database", legacy.database)
+
+    assert result.exit_code == 3
+    assert f"not created for database {legacy.database}" in result.output
+    assert env.verifiers() == before
+
+
+def test_a_renamed_database_works_again_once_each_marker_names_it(env: Env) -> None:
+    env.ok("create", "--yes")
+    renamed = f"{env.base}_renamed"
+    env.su.execute(
+        sql.SQL("ALTER DATABASE {} RENAME TO {}").format(
+            sql.Identifier(env.base), sql.Identifier(renamed)
+        )
+    )
+    try:
+        assert env.run("rotate", "--yes", "--database", renamed).exit_code == 3
+        for kind in ROLE_KINDS:
+            role = f"{env.base}_{kind}"
+            comment = env.scalar(
+                "SELECT shobj_description(oid, 'pg_authid') FROM pg_roles "
+                "WHERE rolname = %s",
+                role,
+            )
+            env.su.execute(
+                sql.SQL("COMMENT ON ROLE {} IS {}").format(
+                    sql.Identifier(role),
+                    sql.Literal(f"{comment.rpartition(':')[0]}:{renamed}"),
+                )
+            )
+
+        env.ok("rotate", "--yes", "--database", renamed)
+        env.ok("verify", "--database", renamed)
+        env.ok("teardown", "--yes", "--role", "reader", "--database", renamed)
+        for flags in (["--database", renamed], []):
+            result = env.run("create", "--yes", "--role", "reader", *flags)
+            assert result.exit_code == 3, result.output
+        env.ok("teardown", "--yes", "--database", renamed)
+
+        assert env.exists() == (False, [])
+        assert (
+            env.scalar("SELECT 1 FROM pg_database WHERE datname = %s", renamed) is None
+        )
+    finally:
+        env.su.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
+                sql.Identifier(renamed)
+            )
+        )
+
+
+def test_create_keeps_a_base_name_to_one_database(env: Env, legacy: Legacy) -> None:
+    env.ok("create", "--yes", "--role", "owner")
+
+    result = env.run("create", "--yes", *legacy.flags("reader"))
+
+    assert result.exit_code == 3
+    assert (
+        f"{env.base}_owner was created for database {env.base}. A base name "
+        f"serves one database; use another base name for {legacy.database}."
+    ) in result.output
+    assert env.exists()[1] == [f"{env.base}_owner"]
+
+
+def test_teardown_role_refuses_roles_created_for_another_database(
+    env: Env, legacy: Legacy
+) -> None:
+    env.ok("create", "--yes")
+
+    result = env.run(
+        "teardown", "--yes", "--role", "reader", "--database", legacy.database
+    )
+
+    assert result.exit_code == 3
+    assert f"{env.base}_reader for {env.base}" in result.output
+    assert f"{env.base}_reader" in env.exists()[1]
+
+
+def test_teardown_role_rolls_back_every_revoke_when_one_fails(
+    env: Env, legacy: Legacy
+) -> None:
+    env.ok("create", "--yes", *legacy.flags("reader"))
+    reader = f"{env.base}_reader"
+    with _extra_role(env, legacy) as grantor:
+        relay = sql.Identifier(grantor)
+        with _superuser_connect(legacy.database) as conn:
+            conn.execute(
+                sql.SQL("CREATE SCHEMA extra AUTHORIZATION {}").format(
+                    sql.Identifier(legacy.table_owner)
+                )
+            )
+            conn.execute(
+                sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.table_owner))
+            )
+            conn.execute("CREATE TABLE extra.notes (id int, body text)")
+            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA extra TO {}").format(relay))
+            conn.execute(
+                sql.SQL(
+                    "GRANT SELECT (body) ON extra.notes TO {} WITH GRANT OPTION"
+                ).format(relay)
+            )
+            conn.execute(sql.SQL("SET ROLE {}").format(relay))
+            conn.execute(
+                sql.SQL("GRANT SELECT (body) ON extra.notes TO {}").format(
+                    sql.Identifier(reader)
+                )
+            )
+            conn.execute(
+                sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.table_owner))
+            )
+            conn.execute(sql.SQL("REVOKE USAGE ON SCHEMA extra FROM {}").format(relay))
+
+        result = env.run(
+            "teardown", "--yes", "--role", "reader", "--database", legacy.database
+        )
+
+        with _superuser_connect(legacy.database) as conn:
+            (still_reads,) = conn.execute(
+                "SELECT has_table_privilege(%s, 'public.orders', 'SELECT')", [reader]
+            ).fetchone()
+
+    assert result.exit_code != 0
+    assert "permission denied for schema extra" in result.output
+    assert still_reads is True
+    assert env.exists() == (False, [reader])
+
+
+@pytest.mark.parametrize("admin", [_CREATEROLE], indirect=True)
+def test_teardown_role_refuses_when_the_owner_cannot_become_migrations(
+    env: Env,
+) -> None:
+    env.ok("create", "--yes")
+    env.su.execute(
+        sql.SQL("GRANT {} TO {} WITH SET FALSE GRANTED BY {}").format(
+            sql.Identifier(f"{env.base}_migrations"),
+            sql.Identifier(f"{env.base}_owner"),
+            sql.Identifier(env.admin),
+        )
+    )
+
+    result = env.run("teardown", "--yes", "--role", "reader")
+
+    assert result.exit_code == 3
+    assert f"{env.base}_owner cannot SET ROLE to {env.base}_migrations" in (
+        result.output
+    )
+    assert f"{env.base}_reader" in env.exists()[1]
+    assert (
+        env.scalar("SELECT pg_has_role(%s, %s, 'SET')", env.admin, f"{env.base}_owner")
+        is False
+    )
+
+
+@_EVERY_ADMIN
+def test_teardown_role_revokes_migrations_grants_as_migrations(env: Env) -> None:
+    env.ok("create", "--yes")
+    with env.connect("migrations") as conn:
+        conn.execute("CREATE TABLE widgets (id int)")
+        conn.execute(f"GRANT ALL ON widgets TO {env.base}_owner WITH GRANT OPTION")
+
+    env.ok("teardown", "--yes", "--role", "reader")
+
+    assert env.exists() == (
+        True,
+        [f"{env.base}_{kind}" for kind in ("app", "migrations", "owner")],
+    )
+
+
+def test_teardown_role_revokes_column_grants_made_by_another_role(
+    env: Env, legacy: Legacy
+) -> None:
+    env.ok("create", "--yes", *legacy.flags("reader"))
+    reader = sql.Identifier(f"{env.base}_reader")
+    with _extra_role(env, legacy) as grantor:
+        relay = sql.Identifier(grantor)
+        with _superuser_connect(legacy.database) as conn:
+            conn.execute(
+                sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.table_owner))
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (name) ON orders TO {} WITH GRANT OPTION").format(
+                    relay
+                )
+            )
+            conn.execute(sql.SQL("SET ROLE {}").format(relay))
+            conn.execute(sql.SQL("GRANT SELECT (name) ON orders TO {}").format(reader))
+
+        env.ok("teardown", "--yes", "--role", "reader", "--database", legacy.database)
+
+    assert env.exists() == (False, [])
+
+
+def test_teardown_role_revokes_grants_made_by_another_role(
+    env: Env, legacy: Legacy
+) -> None:
+    env.ok("create", "--yes", *legacy.flags("reader"))
+    reader = sql.Identifier(f"{env.base}_reader")
+    with _extra_role(env, legacy) as grantor:
+        relay = sql.Identifier(grantor)
+        database = sql.Identifier(legacy.database)
+        with _superuser_connect(legacy.database) as conn:
+            conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.owner)))
+            conn.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {} WITH GRANT OPTION").format(
+                    database, relay
+                )
+            )
+            conn.execute(
+                sql.SQL("SET ROLE {}").format(sql.Identifier(legacy.table_owner))
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT ON orders TO {} WITH GRANT OPTION").format(relay)
+            )
+            conn.execute(sql.SQL("SET ROLE {}").format(relay))
+            conn.execute(sql.SQL("GRANT SELECT ON orders TO {}").format(reader))
+            conn.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(database, reader)
+            )
+
+        env.ok("teardown", "--yes", "--role", "reader", "--database", legacy.database)
+
+    assert env.exists() == (False, [])
+
+
+def test_a_schema_name_that_needs_quoting_verifies(env: Env, legacy: Legacy) -> None:
+    schema = 'Odd "Schema"'
+    with _superuser_connect(legacy.database) as conn:
+        conn.execute(
+            sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(
+                sql.Identifier(schema), sql.Identifier(legacy.table_owner)
+            )
+        )
+    flags = [
+        "--role",
+        "reader",
+        "--database",
+        legacy.database,
+        "--schema",
+        schema,
+        "--table-owner",
+        legacy.table_owner,
+    ]
+
+    env.ok("create", "--yes", *flags)
+    env.ok("verify", *flags[2:])

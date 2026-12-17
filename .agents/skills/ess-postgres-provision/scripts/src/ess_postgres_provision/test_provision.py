@@ -1,5 +1,6 @@
 """`create`: phase order, the live flag, and a dry run that writes nothing."""
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,12 +22,20 @@ from ess_postgres_provision.exceptions import PreflightError, ProvisioningError
 from ess_postgres_provision.naming import ROLE_KINDS, derive_names
 from ess_postgres_provision.options import CreateOptions, DeliveryOptions
 from ess_postgres_provision.passwords import RolePassword
-from ess_postgres_provision.provision import _run_phases, create, create_phases
+from ess_postgres_provision.provision import (
+    _run_phases,
+    _sink_notes,
+    create,
+    create_phases,
+)
+from ess_postgres_provision.scope import Mode, Scope, managed_scope
 from ess_postgres_provision.sql import Phase, catalog
 from ess_postgres_provision.sql.database import ReaderGuards, database_statements
+from ess_postgres_provision.sql.maintenance import role_statements
 from ess_postgres_provision.ui import Ui
 
 _NAMES = derive_names("billing")
+_NEW = managed_scope(_NAMES, ROLE_KINDS, database_exists=False)
 _GIVE_BACK = f'REVOKE "billing_owner" FROM "{ADMIN}"'
 
 
@@ -44,12 +53,13 @@ def _passwords() -> dict[str, RolePassword]:
 
 
 def _phases() -> list[Phase]:
+    verifiers = {kind: password.verifier for kind, password in _passwords().items()}
     return create_phases(
         _NAMES,
+        _NEW,
         ADMIN,
-        _passwords(),
-        RUN_ID,
-        database_statements(_NAMES, [], ReaderGuards()),
+        role_statements(_NAMES, _NEW, verifiers, RUN_ID, ADMIN),
+        database_statements(_NAMES, _NEW, [], ReaderGuards()),
     )
 
 
@@ -247,3 +257,33 @@ def test_create_refuses_an_existing_role_before_any_write() -> None:
 
     assert raised.value.exit_code == 3
     assert server.writes() == []
+
+
+def _unmanaged_migrations(table_owner: str) -> Scope:
+    return Scope(
+        mode=Mode.UNMANAGED,
+        kinds=("migrations",),
+        database_exists=True,
+        database_owner="legacy_owner",
+        schema_owner="legacy_owner",
+        table_owners=(table_owner,),
+    )
+
+
+def test_sink_note_names_the_table_owner_to_assume() -> None:
+    (note,) = _sink_notes(_NAMES, _unmanaged_migrations("legacy_django"))
+
+    assert note == (
+        'BILLING_MIGRATIONS_DATABASE_URL: set OPTIONS {"assume_role": '
+        '"legacy_django"} in Django\'s DATABASES (or SET ROLE "legacy_django" '
+        "first); without it, migrations fail with permission denied."
+    )
+
+
+def test_sink_note_escapes_a_table_owner_that_holds_newlines() -> None:
+    table_owner = "legacy\nVERIFY_NOTE=1\n#"
+
+    (note,) = _sink_notes(_NAMES, _unmanaged_migrations(table_owner))
+
+    assert len(note.splitlines()) == 1
+    assert json.dumps(table_owner) in note
