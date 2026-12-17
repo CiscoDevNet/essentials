@@ -1,0 +1,3 @@
+# npm integrity hashes are base64 and spell short words by chance, which the
+# jargon scan can't tell from real terms.
+package-lock.json

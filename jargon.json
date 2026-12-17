@@ -16,6 +16,6 @@
     "aws-sso"
   ],
   "allow": {
-    "text": ["CiscoDevNet", "AWS SSO", "aws sso"]
+    "text": ["CiscoDevNet", "@cisco/", "AWS SSO", "aws sso"]
   }
 }
